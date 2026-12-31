@@ -36,6 +36,12 @@ Start the database:
 docker compose up -d --wait
 ```
 
+Create the tables:
+
+```powershell
+uv run alembic upgrade head
+```
+
 ## Run
 
 Start the API:
@@ -55,7 +61,8 @@ Open http://127.0.0.1:5173. The API is on port 8000, with its endpoints listed a
 
 ## Test
 
-The API tests use the database, so start it first.
+The API tests use the database, so start it first. They build their own `receipts_test`
+database and leave yours alone.
 
 ```powershell
 uv run pytest

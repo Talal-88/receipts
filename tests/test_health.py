@@ -5,8 +5,8 @@ from receipts.app import create_app
 from receipts.config import Settings
 
 
-def test_health_is_ok_when_the_database_answers():
-    with TestClient(create_app()) as client:
+def test_health_is_ok_when_the_database_answers(database):
+    with TestClient(create_app(database)) as client:
         response = client.get("/api/health")
 
     assert response.status_code == 200
