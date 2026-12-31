@@ -3,11 +3,16 @@ from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import FastAPI, Response
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel
 
 from receipts import __version__, orders
 from receipts.config import Settings
 from receipts.db import database_is_up, make_engine
+
+# The API has no login, so it answers only requests addressed to this computer. Without this,
+# a web page could point its own domain at 127.0.0.1 and read the data (DNS rebinding).
+LOCAL_HOSTS = ["127.0.0.1", "localhost", "[::1]"]
 
 
 class Health(BaseModel):
@@ -26,6 +31,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="Receipts", version=__version__, lifespan=lifespan)
     app.state.engine = engine
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS, www_redirect=False)
     app.include_router(orders.router)
 
     @app.get("/api/health", responses={503: {"model": Health}})

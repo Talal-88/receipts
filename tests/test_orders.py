@@ -11,7 +11,7 @@ from receipts.tasks import use_task
 @pytest.fixture
 def client(engine, database):
     seed(engine)
-    with TestClient(create_app(database)) as client:
+    with TestClient(create_app(database), base_url="http://localhost") as client:
         yield client
 
 
