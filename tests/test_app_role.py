@@ -43,6 +43,7 @@ def test_app_changes_are_logged_under_its_task(engine, app_engine):
         "UPDATE refunds SET amount_baisa = 1",
         "UPDATE orders SET customer_id = 2",
         "UPDATE products SET price_baisa = 1",
+        "CREATE TEMPORARY TABLE refunds (id bigint)",  # a look-alike of its own
     ],
 )
 def test_app_login_is_refused(engine, app_engine, statement):
@@ -58,3 +59,37 @@ def test_app_login_is_refused(engine, app_engine, statement):
 
     with Session(engine) as session:
         assert session.scalar(select(func.count()).select_from(ChangeLog)) == entries
+
+
+def test_app_login_cannot_put_the_log_trigger_on_a_table(engine, app_engine):
+    """The trigger writes the log with the owner's rights, so only the owner may attach it."""
+    with engine.begin() as connection:
+        connection.execute(text("CREATE TABLE decoy (id bigint)"))
+        connection.execute(text("GRANT ALL ON decoy TO receipts_app"))
+
+    try:
+        with (
+            pytest.raises(ProgrammingError, match="permission denied for function record_change"),
+            app_engine.begin() as connection,
+        ):
+            connection.execute(
+                text(
+                    "CREATE TRIGGER forge AFTER INSERT ON decoy "
+                    "FOR EACH ROW EXECUTE FUNCTION record_change()"
+                )
+            )
+    finally:
+        with engine.begin() as connection:
+            connection.execute(text("DROP TABLE decoy"))
+
+
+def test_app_login_may_run_none_of_our_functions(app_engine):
+    with app_engine.connect() as connection:
+        allowed = connection.scalars(
+            text(
+                "SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace "
+                "AND has_function_privilege(oid, 'EXECUTE')"
+            )
+        ).all()
+
+    assert allowed == []
