@@ -12,12 +12,16 @@ This is work in progress. The agents are not built yet.
 
 ## Setup
 
-You need [uv](https://docs.astral.sh/uv/) and
+You need [uv](https://docs.astral.sh/uv/), [Node.js](https://nodejs.org/) 22.12 or newer and
 [Docker Desktop](https://www.docker.com/products/docker-desktop/). uv installs Python 3.11
 if you don't have it.
 
 ```powershell
 uv sync
+```
+
+```powershell
+npm --prefix web install
 ```
 
 Create your settings file. The defaults work on a local machine.
@@ -34,20 +38,31 @@ docker compose up -d --wait
 
 ## Run
 
+Start the API:
+
 ```powershell
 uv run python -m receipts
 ```
 
-The API listens on http://127.0.0.1:8000. Check it at
-[/api/health](http://127.0.0.1:8000/api/health), or browse the endpoints at
-[/docs](http://127.0.0.1:8000/docs). Settings are listed in [.env.example](.env.example).
+In a second terminal, start the dashboard:
+
+```powershell
+npm --prefix web run dev
+```
+
+Open http://127.0.0.1:5173. The API is on port 8000, with its endpoints listed at
+[/docs](http://127.0.0.1:8000/docs). Settings are in [.env.example](.env.example).
 
 ## Test
 
-The tests use the database, so start it first.
+The API tests use the database, so start it first.
 
 ```powershell
 uv run pytest
+```
+
+```powershell
+npm --prefix web test
 ```
 
 ## License
