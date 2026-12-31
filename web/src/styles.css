@@ -1,0 +1,93 @@
+:root {
+  color-scheme: light dark;
+  --text: #1c1c1a;
+  --muted: #5f5e58;
+  --page: #f7f6f2;
+  --card: #ffffff;
+  --line: #e2e0d8;
+  --good: #1d7a46;
+  --bad: #b3261e;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #ecebe6;
+    --muted: #a9a79f;
+    --page: #171715;
+    --card: #20201d;
+    --line: #35342f;
+    --good: #5ccf8b;
+    --bad: #ff8a80;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+}
+
+header,
+main {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+
+header {
+  padding-top: 2.5rem;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.75rem;
+}
+
+header p {
+  margin-top: 0.25rem;
+  color: var(--muted);
+}
+
+section {
+  margin-top: 1.5rem;
+  padding: 1rem 1.25rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: 8rem 1fr;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+dt {
+  color: var(--muted);
+}
+
+dd {
+  margin: 0;
+}
+
+dd[data-state]::before {
+  content: '';
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-right: 0.5rem;
+  border-radius: 50%;
+  background: var(--good);
+}
+
+dd[data-state='down']::before {
+  background: var(--bad);
+}
