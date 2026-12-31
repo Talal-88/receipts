@@ -1,9 +1,10 @@
 import logging
 
 from alembic import context
-from sqlalchemy import create_engine
+from psycopg import sql
+from sqlalchemy import Connection, create_engine
 
-from receipts.config import Settings
+from receipts.config import APP_ROLE, Settings
 from receipts.models import Base
 
 config = context.config
@@ -13,13 +14,23 @@ if config.cmd_opts is not None:  # run from the command line, so say what is hap
     logging.getLogger("alembic").setLevel(logging.INFO)
 
 
+def set_app_password(connection: Connection, password: str) -> None:
+    """Keep the app login's password in step with the settings, once the role exists."""
+    raw = connection.connection.driver_connection
+    exists = raw.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", [APP_ROLE]).fetchone()
+    if exists and password:
+        statement = sql.SQL("ALTER ROLE {} PASSWORD {}")
+        raw.execute(statement.format(sql.Identifier(APP_ROLE), sql.Literal(password)))
+
+
 def run_migrations() -> None:
     settings = config.attributes.get("settings") or Settings()
-    engine = create_engine(settings.database_url)
+    engine = create_engine(settings.owner_database_url)
     with engine.connect() as connection:
         context.configure(connection=connection, target_metadata=Base.metadata)
         with context.begin_transaction():
             context.run_migrations()
+            set_app_password(connection, settings.db_app_password.get_secret_value())
     engine.dispose()
 
 

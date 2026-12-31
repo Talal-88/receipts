@@ -110,7 +110,7 @@ def seed(engine: Engine) -> bool:
 
 
 def main() -> None:
-    engine = create_engine(Settings().database_url)
+    engine = create_engine(Settings().owner_database_url)
     added = seed(engine)
     engine.dispose()
     if added:

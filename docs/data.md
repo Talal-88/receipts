@@ -29,6 +29,18 @@ inside its transaction, and the database refuses to change a shop table without 
 lasts only until that transaction ends, so a reused connection cannot carry a task into later
 work.
 
+## Who can change what
+
+The API logs in as `receipts_app`, which does not own the tables. It can read everything, add
+tasks and refunds, and update an order's status and a product's stock. It cannot delete rows,
+cannot write to `change_log` and cannot switch the triggers off: the triggers write the log with
+the owner's rights.
+
+This guards against mistakes and misbehaving code, not against whoever runs the database. The
+owner login, used by migrations and the sample data, can still edit the log, or empty a table
+with `TRUNCATE`, which the triggers do not see. The task id is set by the application, so the log
+is only as honest about the task as that code.
+
 ## Sample data
 
 `uv run python -m receipts.seed` adds five customers, eight products and fourteen orders

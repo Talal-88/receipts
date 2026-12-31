@@ -32,7 +32,7 @@ def alembic_config(settings: Settings) -> Config:
 def database(settings: Settings, alembic_config: Config) -> Settings:
     """Rebuild the test database once per run and migrate it."""
     server = create_engine(
-        settings.model_copy(update={"db_name": "postgres"}).database_url,
+        settings.model_copy(update={"db_name": "postgres"}).owner_database_url,
         isolation_level="AUTOCOMMIT",
     )
     with server.connect() as connection:
@@ -45,13 +45,21 @@ def database(settings: Settings, alembic_config: Config) -> Settings:
 
 @pytest.fixture
 def engine(database: Settings) -> Iterator[Engine]:
-    """A migrated database with no rows in it."""
-    engine = create_engine(database.database_url)
+    """A migrated database with no rows in it, connected as the owner."""
+    engine = create_engine(database.owner_database_url)
     tables = ", ".join(table.name for table in Base.metadata.sorted_tables)
     with engine.begin() as connection:
         connection.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
     yield engine
     engine.dispose()
+
+
+@pytest.fixture
+def app_engine(database: Settings, engine: Engine) -> Iterator[Engine]:
+    """The same empty database, connected as the limited login the API uses."""
+    app_engine = create_engine(database.database_url)
+    yield app_engine
+    app_engine.dispose()
 
 
 @pytest.fixture
