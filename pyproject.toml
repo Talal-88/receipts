@@ -8,7 +8,9 @@ license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.170.8",
+    "psycopg[binary]>=3.3.11",
     "pydantic-settings>=2.16.4",
+    "sqlalchemy>=2.1.10",
     "uvicorn>=0.58.0",
 ]
 

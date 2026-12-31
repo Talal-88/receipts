@@ -12,10 +12,24 @@ This is work in progress. The agents are not built yet.
 
 ## Setup
 
-You need [uv](https://docs.astral.sh/uv/). It installs Python 3.11 if you don't have it.
+You need [uv](https://docs.astral.sh/uv/) and
+[Docker Desktop](https://www.docker.com/products/docker-desktop/). uv installs Python 3.11
+if you don't have it.
 
 ```powershell
 uv sync
+```
+
+Create your settings file. The defaults work on a local machine.
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Start the database:
+
+```powershell
+docker compose up -d --wait
 ```
 
 ## Run
@@ -29,6 +43,8 @@ The API listens on http://127.0.0.1:8000. Check it at
 [/docs](http://127.0.0.1:8000/docs). Settings are listed in [.env.example](.env.example).
 
 ## Test
+
+The tests use the database, so start it first.
 
 ```powershell
 uv run pytest

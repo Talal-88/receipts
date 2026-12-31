@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:19
+    environment:
+      POSTGRES_USER: receipts
+      POSTGRES_PASSWORD: ${RECEIPTS_DB_PASSWORD:?Set RECEIPTS_DB_PASSWORD in .env}
+      POSTGRES_DB: receipts
+    ports:
+      # Only reachable from this machine.
+      - "127.0.0.1:${RECEIPTS_DB_PORT:-5433}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      # Ask over TCP: during first start-up Postgres answers on its socket before it is ready.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U receipts -d receipts"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  db-data:
