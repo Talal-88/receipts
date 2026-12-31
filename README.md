@@ -42,6 +42,12 @@ Create the tables:
 uv run alembic upgrade head
 ```
 
+Add the made-up shop:
+
+```powershell
+uv run python -m receipts.seed
+```
+
 ## Run
 
 Start the API:

@@ -17,6 +17,12 @@ The shop trades in Omani rials. Amounts are whole numbers of baisa (1 OMR is 100
 12.500 OMR is stored as `12500` and nothing is ever rounded. Column names end in `_baisa` to
 keep the unit visible.
 
+## Sample data
+
+`uv run python -m receipts.seed` adds five customers, eight products and fourteen orders
+(numbers 1031 to 1044) to an empty database. Two refunds have already been made, so there is
+something to refuse when a customer asks twice. Every address ends in `example.com`.
+
 ## Changing the tables
 
 The tables are managed with [Alembic](https://alembic.sqlalchemy.org/). After editing
