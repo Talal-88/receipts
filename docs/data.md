@@ -17,6 +17,13 @@ The shop trades in Omani rials. Amounts are whole numbers of baisa (1 OMR is 100
 12.500 OMR is stored as `12500` and nothing is ever rounded. Column names end in `_baisa` to
 keep the unit visible.
 
+## The change log
+
+Database triggers write a row to `change_log` for every insert, update and delete on the six
+tables above: which table and row, the kind of change, and the whole row before and after. The
+application does not write the log, so a change is recorded however it was made, including plain
+SQL. A change that is rolled back leaves no entry.
+
 ## Sample data
 
 `uv run python -m receipts.seed` adds five customers, eight products and fourteen orders

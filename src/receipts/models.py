@@ -8,10 +8,12 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Identity,
+    Index,
     MetaData,
     Text,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 # Predictable constraint names, so migrations can refer to them.
@@ -106,3 +108,21 @@ class Refund(Base):
     amount_baisa: Mapped[int]
     reason: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class ChangeLog(Base):
+    """One row for every change to a shop table. Database triggers write it, the app never does."""
+
+    __tablename__ = "change_log"
+    __table_args__ = (
+        CheckConstraint("operation IN ('insert', 'update', 'delete')", name="operation_known"),
+        Index("ix_change_log_table_name_row_id", "table_name", "row_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    table_name: Mapped[str]
+    row_id: Mapped[int]
+    operation: Mapped[str]
+    old_row: Mapped[dict | None] = mapped_column(JSONB)  # empty for an insert
+    new_row: Mapped[dict | None] = mapped_column(JSONB)  # empty for a delete
+    changed_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
