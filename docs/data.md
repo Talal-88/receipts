@@ -29,6 +29,12 @@ inside its transaction, and the database refuses to change a shop table without 
 lasts only until that transaction ends, so a reused connection cannot carry a task into later
 work.
 
+## Seeing what happened
+
+`GET /api/orders/{id}` returns an order with its items, what was paid and refunded, and every
+logged change to those rows, with the task behind each one. Stock changes belong to products,
+not orders, so they are not listed here.
+
 ## Who can change what
 
 The API logs in as `receipts_app`, which does not own the tables. It can read everything, add
