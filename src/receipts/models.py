@@ -110,6 +110,16 @@ class Refund(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class Task(Base):
+    """A piece of work, such as handling one customer email."""
+
+    __tablename__ = "tasks"
+
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    summary: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 class ChangeLog(Base):
     """One row for every change to a shop table. Database triggers write it, the app never does."""
 
@@ -120,9 +130,12 @@ class ChangeLog(Base):
     )
 
     id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id"), index=True)
     table_name: Mapped[str]
     row_id: Mapped[int]
     operation: Mapped[str]
     old_row: Mapped[dict | None] = mapped_column(JSONB)  # empty for an insert
     new_row: Mapped[dict | None] = mapped_column(JSONB)  # empty for a delete
     changed_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
+
+    task: Mapped[Task] = relationship()

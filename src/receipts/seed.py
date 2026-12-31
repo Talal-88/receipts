@@ -6,7 +6,8 @@ from sqlalchemy import Engine, create_engine, func, select
 from sqlalchemy.orm import Session
 
 from receipts.config import Settings
-from receipts.models import Customer, Order, OrderItem, Payment, Product, Refund
+from receipts.models import Customer, Order, OrderItem, Payment, Product, Refund, Task
+from receipts.tasks import use_task
 
 # Addresses are <key>@example.com, a domain reserved for examples.
 CUSTOMERS = {
@@ -59,6 +60,11 @@ def seed(engine: Engine) -> bool:
     with Session(engine) as session, session.begin():
         if session.scalar(select(Customer.id).limit(1)) is not None:
             return False
+
+        task = Task(summary="Add the made-up shop")
+        session.add(task)
+        session.flush()
+        use_task(session, task.id)
 
         customers = {
             key: Customer(name=name, email=f"{key}@example.com") for key, name in CUSTOMERS.items()

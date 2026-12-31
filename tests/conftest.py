@@ -1,13 +1,16 @@
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.orm import Session
 
 from receipts.config import Settings
-from receipts.models import Base
+from receipts.models import Base, Task
+from receipts.tasks import use_task
 
 ALEMBIC_INI = Path(__file__).parent.parent / "alembic.ini"
 
@@ -49,3 +52,25 @@ def engine(database: Settings) -> Iterator[Engine]:
         connection.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
     yield engine
     engine.dispose()
+
+
+@pytest.fixture
+def task_id(engine: Engine) -> int:
+    with Session(engine) as session, session.begin():
+        task = Task(summary="Test task")
+        session.add(task)
+        session.flush()
+        return task.id
+
+
+@pytest.fixture
+def in_task(engine: Engine, task_id: int):
+    """Open a transaction whose changes belong to the test task."""
+
+    @contextmanager
+    def transaction() -> Iterator[Session]:
+        with Session(engine) as session, session.begin():
+            use_task(session, task_id)
+            yield session
+
+    return transaction

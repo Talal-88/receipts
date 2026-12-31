@@ -38,10 +38,10 @@ def test_seeding_twice_adds_nothing(engine):
     assert seed(engine) is False
 
 
-def test_new_orders_are_numbered_after_the_seeded_ones(engine):
+def test_new_orders_are_numbered_after_the_seeded_ones(engine, in_task):
     seed(engine)
 
-    with Session(engine) as session, session.begin():
+    with in_task() as session:
         order = Order(customer_id=1)
         session.add(order)
         session.flush()

@@ -24,6 +24,11 @@ tables above: which table and row, the kind of change, and the whole row before 
 application does not write the log, so a change is recorded however it was made, including plain
 SQL. A change that is rolled back leaves no entry.
 
+Every change belongs to a row in `tasks`. Code doing work calls `use_task(session, task_id)`
+inside its transaction, and the database refuses to change a shop table without one. The setting
+lasts only until that transaction ends, so a reused connection cannot carry a task into later
+work.
+
 ## Sample data
 
 `uv run python -m receipts.seed` adds five customers, eight products and fourteen orders
