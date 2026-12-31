@@ -72,6 +72,10 @@ uv run pytest
 npm --prefix web test
 ```
 
+## Docs
+
+- [The shop's data](docs/data.md)
+
 ## License
 
 [MIT](LICENSE)

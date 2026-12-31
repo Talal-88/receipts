@@ -1,4 +1,4 @@
-"""The shop's tables."""
+"""The shop's tables. Money is in baisa: 1 OMR is 1000 baisa."""
 
 from datetime import datetime
 
@@ -6,12 +6,13 @@ from sqlalchemy import (
     BigInteger,
     CheckConstraint,
     DateTime,
+    ForeignKey,
     Identity,
     MetaData,
     Text,
     func,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 # Predictable constraint names, so migrations can refer to them.
 NAMING = {
@@ -47,5 +48,61 @@ class Product(Base):
     id: Mapped[int] = mapped_column(Identity(), primary_key=True)
     sku: Mapped[str] = mapped_column(unique=True)
     name: Mapped[str]
-    price_baisa: Mapped[int]  # 1 OMR is 1000 baisa
+    price_baisa: Mapped[int]
     stock: Mapped[int]
+
+
+class Order(Base):
+    __tablename__ = "orders"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('placed', 'shipped', 'delivered', 'cancelled')", name="status_known"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Identity(start=1001), primary_key=True)  # the order number
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"), index=True)
+    status: Mapped[str] = mapped_column(server_default="placed")
+    placed_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    customer: Mapped[Customer] = relationship()
+    items: Mapped[list["OrderItem"]] = relationship(order_by="OrderItem.id")
+    payments: Mapped[list["Payment"]] = relationship(order_by="Payment.id")
+    refunds: Mapped[list["Refund"]] = relationship(order_by="Refund.id")
+
+
+class OrderItem(Base):
+    __tablename__ = "order_items"
+    __table_args__ = (
+        CheckConstraint("quantity > 0", name="quantity_positive"),
+        CheckConstraint("unit_price_baisa > 0", name="unit_price_positive"),
+    )
+
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), index=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"))
+    quantity: Mapped[int]
+    unit_price_baisa: Mapped[int]  # the price when ordered, which may differ today
+
+    product: Mapped[Product] = relationship()
+
+
+class Payment(Base):
+    __tablename__ = "payments"
+    __table_args__ = (CheckConstraint("amount_baisa > 0", name="amount_positive"),)
+
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), index=True)
+    amount_baisa: Mapped[int]
+    paid_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Refund(Base):
+    __tablename__ = "refunds"
+    __table_args__ = (CheckConstraint("amount_baisa > 0", name="amount_positive"),)
+
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), index=True)
+    amount_baisa: Mapped[int]
+    reason: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
