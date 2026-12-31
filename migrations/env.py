@@ -15,12 +15,16 @@ if config.cmd_opts is not None:  # run from the command line, so say what is hap
 
 
 def set_app_password(connection: Connection, password: str) -> None:
-    """Keep the app login's password in step with the settings, once the role exists."""
+    """Keep the app login's password in step with the settings, once the role exists.
+
+    Only its hash is sent, so the password itself cannot end up in the server's log.
+    """
     raw = connection.connection.driver_connection
     exists = raw.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", [APP_ROLE]).fetchone()
     if exists and password:
+        hashed = raw.pgconn.encrypt_password(password.encode(), APP_ROLE.encode()).decode()
         statement = sql.SQL("ALTER ROLE {} PASSWORD {}")
-        raw.execute(statement.format(sql.Identifier(APP_ROLE), sql.Literal(password)))
+        raw.execute(statement.format(sql.Identifier(APP_ROLE), sql.Literal(hashed)))
 
 
 def run_migrations() -> None:
