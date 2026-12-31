@@ -1,0 +1,48 @@
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from receipts.models import Customer, Order, Product
+from receipts.seed import CUSTOMERS, ORDERS, PRODUCTS, seed
+
+
+def test_seed_adds_the_shop(engine):
+    assert seed(engine) is True
+
+    with Session(engine) as session:
+        for model, rows in [(Customer, CUSTOMERS), (Product, PRODUCTS), (Order, ORDERS)]:
+            assert session.scalar(select(func.count()).select_from(model)) == len(rows)
+
+        order = session.get_one(Order, 1042)
+        assert order.customer.email == "mariam@example.com"
+        assert order.status == "delivered"
+        assert [(i.product.name, i.quantity) for i in order.items] == [
+            ("Electric kettle", 1),
+            ("Ceramic mug", 2),
+        ]
+        assert sum(payment.amount_baisa for payment in order.payments) == 14_900  # 14.900 OMR
+        assert order.refunds == []
+
+
+def test_no_seeded_order_is_refunded_more_than_was_paid(engine):
+    seed(engine)
+
+    with Session(engine) as session:
+        for order in session.scalars(select(Order)):
+            paid = sum(payment.amount_baisa for payment in order.payments)
+            assert sum(refund.amount_baisa for refund in order.refunds) <= paid
+
+
+def test_seeding_twice_adds_nothing(engine):
+    seed(engine)
+
+    assert seed(engine) is False
+
+
+def test_new_orders_are_numbered_after_the_seeded_ones(engine, in_task):
+    seed(engine)
+
+    with in_task() as session:
+        order = Order(customer_id=1)
+        session.add(order)
+        session.flush()
+        assert order.id == 1045

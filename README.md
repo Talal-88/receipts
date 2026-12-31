@@ -36,6 +36,18 @@ Start the database:
 docker compose up -d --wait
 ```
 
+Create the tables, and the limited database login the API uses:
+
+```powershell
+uv run alembic upgrade head
+```
+
+Add the made-up shop:
+
+```powershell
+uv run python -m receipts.seed
+```
+
 ## Run
 
 Start the API:
@@ -51,11 +63,14 @@ npm --prefix web run dev
 ```
 
 Open http://127.0.0.1:5173. The API is on port 8000, with its endpoints listed at
-[/docs](http://127.0.0.1:8000/docs). Settings are in [.env.example](.env.example).
+[/docs](http://127.0.0.1:8000/docs). Open
+[/api/orders/1042](http://127.0.0.1:8000/api/orders/1042) to see an order and everything that
+has changed on it. Settings are in [.env.example](.env.example).
 
 ## Test
 
-The API tests use the database, so start it first.
+The API tests use the database, so start it first. They build their own `receipts_test`
+database and leave yours alone.
 
 ```powershell
 uv run pytest
@@ -64,6 +79,10 @@ uv run pytest
 ```powershell
 npm --prefix web test
 ```
+
+## Docs
+
+- [The shop's data](docs/data.md)
 
 ## License
 

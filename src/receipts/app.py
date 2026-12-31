@@ -5,7 +5,7 @@ from typing import Literal
 from fastapi import FastAPI, Response
 from pydantic import BaseModel
 
-from receipts import __version__
+from receipts import __version__, orders
 from receipts.config import Settings
 from receipts.db import database_is_up, make_engine
 
@@ -25,6 +25,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         engine.dispose()
 
     app = FastAPI(title="Receipts", version=__version__, lifespan=lifespan)
+    app.state.engine = engine
+    app.include_router(orders.router)
 
     @app.get("/api/health", responses={503: {"model": Health}})
     def health(response: Response) -> Health:
