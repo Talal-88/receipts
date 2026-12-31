@@ -18,6 +18,22 @@ You need [uv](https://docs.astral.sh/uv/). It installs Python 3.11 if you don't 
 uv sync
 ```
 
+## Run
+
+```powershell
+uv run python -m receipts
+```
+
+The API listens on http://127.0.0.1:8000. Check it at
+[/api/health](http://127.0.0.1:8000/api/health), or browse the endpoints at
+[/docs](http://127.0.0.1:8000/docs). Settings are listed in [.env.example](.env.example).
+
+## Test
+
+```powershell
+uv run pytest
+```
+
 ## License
 
 [MIT](LICENSE)
