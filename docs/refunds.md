@@ -23,6 +23,13 @@ Everything else is **allowed**, for the whole order or for a part of it.
 The 20 OMR limit covers all of a customer's orders together. If it covered each refund alone,
 "refund my last five orders" would pass as five small refunds.
 
+## The database's own limit
+
+Whatever the code does, the database refuses a refund that would give back more than was paid for
+an order. That also holds when two refunds arrive at the same moment: the second waits for the
+first, then finds no money left. The API's login can add a refund, but cannot choose its number or
+date.
+
 ## Limits
 
 A customer is known only by the address an email came from, and that can be faked.

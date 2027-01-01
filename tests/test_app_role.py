@@ -44,6 +44,10 @@ def test_app_changes_are_logged_under_its_task(engine, app_engine):
         "UPDATE orders SET customer_id = 2",
         "UPDATE products SET price_baisa = 1",
         "CREATE TEMPORARY TABLE refunds (id bigint)",  # a look-alike of its own
+        # It may add a refund, but not choose its number or date.
+        "INSERT INTO refunds (id, order_id, amount_baisa, reason) VALUES (99, 1042, 1, 'x')",
+        "INSERT INTO refunds (created_at, order_id, amount_baisa, reason) "
+        "VALUES ('2020-01-01', 1042, 1, 'x')",
     ],
 )
 def test_app_login_is_refused(engine, app_engine, statement):
