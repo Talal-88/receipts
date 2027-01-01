@@ -1,4 +1,5 @@
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from receipts.config import Settings
 from receipts.models import Base, Task
+from receipts.seed import seed
 from receipts.tasks import use_task
 
 ALEMBIC_INI = Path(__file__).parent.parent / "alembic.ini"
@@ -43,27 +45,48 @@ def database(settings: Settings, alembic_config: Config) -> Settings:
     return settings
 
 
-@pytest.fixture
-def engine(database: Settings) -> Iterator[Engine]:
-    """A migrated database with no rows in it, connected as the owner."""
+@pytest.fixture(scope="session")
+def owner_pool(database: Settings) -> Iterator[Engine]:
+    """Opening a connection is the slowest part of a test, so the tests share them."""
     engine = create_engine(database.owner_database_url)
-    tables = ", ".join(table.name for table in Base.metadata.sorted_tables)
-    with engine.begin() as connection:
-        connection.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture(scope="session")
+def app_pool(database: Settings) -> Iterator[Engine]:
+    engine = create_engine(database.database_url)
     yield engine
     engine.dispose()
 
 
 @pytest.fixture
-def app_engine(database: Settings, engine: Engine) -> Iterator[Engine]:
-    """The same empty database, connected as the limited login the API uses."""
-    app_engine = create_engine(database.database_url)
-    yield app_engine
-    app_engine.dispose()
+def engine(owner_pool: Engine) -> Engine:
+    """A migrated database with no rows in it, connected as the owner."""
+    tables = ", ".join(table.name for table in Base.metadata.sorted_tables)
+    with owner_pool.begin() as connection:
+        connection.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+    return owner_pool
 
 
 @pytest.fixture
-def task_id(engine: Engine) -> int:
+def app_engine(engine: Engine, app_pool: Engine) -> Engine:
+    """The same database, connected as the limited login the API uses."""
+    return app_pool
+
+
+@pytest.fixture
+def shop(engine: Engine) -> Engine:
+    """The sample shop, connected as the owner."""
+    seed(engine)
+    return engine
+
+
+@pytest.fixture
+def task_id(request: pytest.FixtureRequest, engine: Engine) -> int:
+    """An open task, so changes can be made."""
+    if "shop" in request.fixturenames:  # loading the shop is a task too, and only one is open
+        request.getfixturevalue("shop")
     with Session(engine) as session, session.begin():
         task = Task(summary="Test task")
         session.add(task)
@@ -82,3 +105,23 @@ def in_task(engine: Engine, task_id: int):
             yield session
 
     return transaction
+
+
+@pytest.fixture
+def wait_until_blocked(engine: Engine) -> Callable[[], None]:
+    """Wait until another connection is stuck behind a lock, instead of guessing with a sleep."""
+    blocked = text(
+        "SELECT count(*) FROM pg_stat_activity "
+        "WHERE datname = current_database() AND wait_event_type = 'Lock'"
+    )
+
+    def wait() -> None:
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            with engine.connect() as connection:
+                if connection.scalar(blocked):
+                    return
+            time.sleep(0.02)
+        pytest.fail("nothing was waiting for a lock")
+
+    return wait

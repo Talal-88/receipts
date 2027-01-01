@@ -110,6 +110,7 @@ def seed(engine: Engine) -> bool:
         # We chose the order numbers ourselves, so tell the database where to carry on from.
         last = ORDERS[-1][0]
         session.execute(select(func.setval(func.pg_get_serial_sequence("orders", "id"), last)))
+        task.status = "done"
     return True
 
 

@@ -29,6 +29,11 @@ inside its transaction, and the database refuses to change a shop table without 
 lasts only until that transaction ends, so a reused connection cannot carry a task into later
 work.
 
+A task is open, waiting for a person, refused, done or failed. Only an open task can change the
+shop, and only one task is open at a time, so the entries with its number are everything that
+changed meanwhile. Refused, done and failed are final: such a task cannot be opened again or
+change anything more. Closing a task waits for any change it is still making.
+
 ## Seeing what happened
 
 `GET /api/orders/{id}` returns an order with its items, what was paid and refunded, and every

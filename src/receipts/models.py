@@ -12,6 +12,7 @@ from sqlalchemy import (
     MetaData,
     Text,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -111,12 +112,24 @@ class Refund(Base):
 
 
 class Task(Base):
-    """A piece of work, such as handling one customer email."""
+    """A piece of work, such as handling one customer email.
+
+    Only an open task can change the shop. Refused, done and failed are final: database triggers
+    stop such a task from being opened again.
+    """
 
     __tablename__ = "tasks"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('open', 'waiting', 'refused', 'done', 'failed')", name="status_known"
+        ),
+        # One at a time, so whatever changes while a task is open is that task's doing.
+        Index("ix_tasks_one_open", "status", unique=True, postgresql_where=text("status = 'open'")),
+    )
 
     id: Mapped[int] = mapped_column(Identity(), primary_key=True)
     summary: Mapped[str]
+    status: Mapped[str] = mapped_column(server_default="open")
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
