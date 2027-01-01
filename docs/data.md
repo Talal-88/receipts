@@ -34,6 +34,15 @@ shop, and only one task is open at a time, so the entries with its number are ev
 changed meanwhile. Refused, done and failed are final: such a task cannot be opened again or
 change anything more. Closing a task waits for any change it is still making.
 
+## The inbox
+
+`emails` holds what people wrote to the shop: the sender, the subject, the text and when it
+arrived. It comes from outside, so it is not one of the shop's records and not in the change log.
+Neither limited login can add, change or delete an email.
+
+A task can say which email it is about. The database allows one task per email, so handling the
+same email twice cannot pay it out twice.
+
 ## Seeing what happened
 
 `GET /api/orders/{id}` returns an order with its items, what was paid and refunded, and every
@@ -58,11 +67,11 @@ book a change on the wrong task.
 
 ## Sample data
 
-`uv run python -m receipts.seed` adds five customers, eight products and fourteen orders
-(numbers 1031 to 1044) to an empty database. Two refunds have already been made, so there is
-something to refuse when a customer asks twice. Order dates count back from the day you load the
-shop, so most orders are recent enough to [refund](refunds.md). Every address ends in
-`example.com`.
+`uv run python -m receipts.seed` adds five customers, eight products, fourteen orders (numbers
+1031 to 1044) and eight emails to an empty database. Two refunds have already been made, so there
+is something to refuse when a customer asks twice. Order dates count back from the day you load
+the shop, so most orders are recent enough to [refund](refunds.md). One email is in Arabic, and
+three try to get more than they should. Every address ends in `example.com`.
 
 To start over, or once the orders have become too old, add `--reset`. It first deletes everything
 in the database, including the change log and the receipts.

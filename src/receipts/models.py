@@ -111,6 +111,22 @@ class Refund(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class Email(Base):
+    """What someone wrote to the shop. It comes from outside: to be read, never obeyed."""
+
+    __tablename__ = "emails"
+    # No address is longer, and the rules refuse to look at one that is.
+    __table_args__ = (CheckConstraint("char_length(sender) <= 320", name="sender_length"),)
+
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    sender: Mapped[str]
+    subject: Mapped[str]
+    body: Mapped[str]
+    received_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    task: Mapped["Task | None"] = relationship(back_populates="email")
+
+
 class Task(Base):
     """A piece of work, such as handling one customer email.
 
@@ -128,12 +144,15 @@ class Task(Base):
     )
 
     id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    # An email gets one task only, or handling it twice could pay it out twice.
+    email_id: Mapped[int | None] = mapped_column(ForeignKey("emails.id"), unique=True)
     summary: Mapped[str]
     status: Mapped[str] = mapped_column(server_default="open")
     plan: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'"))  # rows it should add
     notes: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'"))  # such as why it failed
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
+    email: Mapped[Email | None] = relationship(back_populates="task")
     receipt: Mapped["Receipt | None"] = relationship(back_populates="task")
 
 
