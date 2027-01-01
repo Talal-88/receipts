@@ -1,16 +1,8 @@
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from receipts.app import create_app
 from receipts.models import Refund
 from receipts.tasks import use_task
-
-
-@pytest.fixture
-def client(shop, database):
-    with TestClient(create_app(database), base_url="http://localhost") as client:
-        yield client
 
 
 def test_shows_an_order_with_amounts_in_baisa(client):

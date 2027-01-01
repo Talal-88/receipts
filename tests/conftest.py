@@ -6,9 +6,11 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import Session
 
+from receipts.app import create_app
 from receipts.config import Settings
 from receipts.models import Base, Task
 from receipts.seed import seed
@@ -93,6 +95,13 @@ def shop(engine: Engine) -> Engine:
     """The sample shop, connected as the owner."""
     seed(engine)
     return engine
+
+
+@pytest.fixture
+def client(shop: Engine, database: Settings) -> Iterator[TestClient]:
+    """The API, with the sample shop behind it."""
+    with TestClient(create_app(database), base_url="http://localhost") as client:
+        yield client
 
 
 @pytest.fixture

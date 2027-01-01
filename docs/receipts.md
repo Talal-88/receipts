@@ -35,6 +35,11 @@ whoever did the work. All of this must hold:
 The tests use workers that do nothing, refund twice, refund the wrong amount or the wrong order, or
 change something on the side, and expect every one of them to be caught.
 
+## Seeing one
+
+`GET /api/tasks/{id}` returns a task with its plan, every change it made, and its receipt. Without a
+receipt, the notes say why: what the check found, or why the work stopped.
+
 ## Who issues it
 
 Not whoever did the work. The database has a login for each side:
