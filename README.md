@@ -119,6 +119,7 @@ npm --prefix web test
 - [The shop's data](docs/data.md)
 - [Refunds](docs/refunds.md)
 - [Receipts, and how a task is checked](docs/receipts.md)
+- [Agents](docs/agents.md)
 
 ## License
 

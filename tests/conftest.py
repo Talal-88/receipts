@@ -3,13 +3,17 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+import anthropic
+import httpx2
 import pytest
 from alembic import command
 from alembic.config import Config
+from fake_claude import FakeClaude
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import Session
 
+from receipts.agents.claude import Claude
 from receipts.app import create_app
 from receipts.config import Settings
 from receipts.models import Task
@@ -100,6 +104,25 @@ def client(shop: Engine, database: Settings) -> Iterator[TestClient]:
     """The API, with the sample shop behind it."""
     with TestClient(create_app(database), base_url="http://localhost") as client:
         yield client
+
+
+@pytest.fixture
+def fake() -> Iterator[FakeClaude]:
+    """What Claude will answer is written by the test, and has to be used up by it."""
+    fake = FakeClaude()
+    yield fake
+    assert fake.surprises == 0, "Claude was asked more often than planned"
+    assert fake.script == [], "Claude was asked less often than planned"
+
+
+@pytest.fixture
+def claude(fake: FakeClaude) -> Claude:
+    client = anthropic.Anthropic(
+        api_key="not-a-key",
+        max_retries=0,
+        http_client=anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(fake)),
+    )
+    return Claude(client, "claude-haiku-5-5")
 
 
 @pytest.fixture

@@ -1,0 +1,46 @@
+# Agents
+
+The agents use Claude through Anthropic's API. Nothing else in the project needs it: the shop, the
+rules, the checks and all tests work without it.
+
+## Signing in
+
+You need an account at the [Claude Console](https://platform.claude.com/) with some credit on it.
+It is separate from a claude.ai account. Sign in once with
+[Anthropic's command line tool](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart),
+which opens the browser:
+
+```powershell
+ant auth login
+```
+
+Or [create an API key](https://platform.claude.com/docs/en/get-api-key) in the Console and put it in
+`.env` as `ANTHROPIC_API_KEY`. That file is not committed. As the scope of the key, choose one
+workspace: a key for the whole organization needs a header that this project does not send. Leave
+the line empty to use the sign-in.
+
+Either way, set a [monthly limit](https://platform.claude.com/spending/spend-limits) in the Console,
+so that no mistake can become expensive.
+
+## The model
+
+The agents use Claude Haiku 5.5. Its
+[price](https://platform.claude.com/docs/en/about-claude/pricing) is $0.10 for a million tokens read
+and $0.50 for a million written (looked up on 2027-01-01). `RECEIPTS_CLAUDE_MODEL` chooses another
+model.
+
+Claude is asked to think only a little (`low`), and an answer can be 4,000 tokens long at most,
+thinking included.
+
+## When Claude cannot be used
+
+`src/receipts/agents/claude.py` is the only code that talks to the API. It treats two cases apart:
+
+- **Claude cannot be asked:** no sign-in, no credit, the spending limit is reached, no connection, or
+  the API is down. The message says which. A request is tried three times at most, for up to a
+  minute each.
+- **The answer cannot be used:** Claude declined, was cut off, or did not keep to the form it was
+  given. Half an answer is never acted on.
+
+The tests run the real SDK against a stand-in for the API (`tests/fake_claude.py`) that gives
+scripted answers and keeps every request. They need no key and cost nothing.
