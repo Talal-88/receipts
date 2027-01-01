@@ -43,6 +43,25 @@ orders. It never sees the email. It gets the products and the amount from the fo
 ordered at which price. A customer's name and the reasons for earlier refunds are kept from it,
 because a customer may have written those to talk to it.
 
+## Checking the plan
+
+The planner is a model and can be wrong, so plain code works out the answer too and compares. A
+plan is carried out without asking only if:
+
+- it has one refund for each order that was found, and no other
+- the amount is what the named products cost. If the email asks for less than that, it is what the
+  email asks for. If the email names no products and no amount, it is everything that is left.
+- the refund rules allow it
+- nothing about the email is unclear, such as how many mugs are broken
+
+If the email is unclear, the plan waits for approval with the reason. If the plan does not add up,
+it is not even offered for approval, because somebody might approve it. A person then has to look
+at the email.
+
+For a clear refund, this check could write the plan by itself. The planner is there for unclear
+emails, where it suggests and a person decides, and for the work on orders and stock that comes
+later.
+
 ## Signing in
 
 You need an account at the [Claude Console](https://platform.claude.com/) with some credit on it.
