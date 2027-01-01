@@ -8,7 +8,8 @@ my last five orders." The plan is that the email is treated as untrusted text, l
 wait for a person, and plain code (not a model) checks the database before anything is
 reported as done.
 
-This is work in progress. The agents are not built yet.
+This is work in progress. Refunds already go from request to receipt on the command line. The
+agents that will read the emails are not built yet.
 
 ## Setup
 
