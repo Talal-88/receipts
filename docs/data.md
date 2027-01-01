@@ -52,7 +52,9 @@ is only as honest about the task as that code.
 
 `uv run python -m receipts.seed` adds five customers, eight products and fourteen orders
 (numbers 1031 to 1044) to an empty database. Two refunds have already been made, so there is
-something to refuse when a customer asks twice. Every address ends in `example.com`.
+something to refuse when a customer asks twice. Order dates count back from the day you load the
+shop, so most orders are recent enough to [refund](refunds.md). Every address ends in
+`example.com`.
 
 ## Changing the tables
 

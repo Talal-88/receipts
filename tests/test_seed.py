@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -21,6 +23,14 @@ def test_seed_adds_the_shop(engine):
         ]
         assert sum(payment.amount_baisa for payment in order.payments) == 14_900  # 14.900 OMR
         assert order.refunds == []
+
+
+def test_order_dates_count_back_from_the_day_the_shop_is_loaded(engine):
+    seed(engine)
+
+    with Session(engine) as session:
+        placed_at = session.get_one(Order, 1042).placed_at
+    assert (datetime.now(UTC) - placed_at).days == 8
 
 
 def test_no_seeded_order_is_refunded_more_than_was_paid(engine):

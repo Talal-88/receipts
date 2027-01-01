@@ -86,6 +86,7 @@ npm --prefix web test
 ## Docs
 
 - [The shop's data](docs/data.md)
+- [Refunds](docs/refunds.md)
 
 ## License
 
