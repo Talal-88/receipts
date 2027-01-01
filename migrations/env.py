@@ -4,7 +4,7 @@ from alembic import context
 from psycopg import sql
 from sqlalchemy import Connection, create_engine
 
-from receipts.config import APP_ROLE, Settings
+from receipts.config import APP_ROLE, VERIFIER_ROLE, Settings
 from receipts.models import Base
 
 config = context.config
@@ -14,17 +14,17 @@ if config.cmd_opts is not None:  # run from the command line, so say what is hap
     logging.getLogger("alembic").setLevel(logging.INFO)
 
 
-def set_app_password(connection: Connection, password: str) -> None:
-    """Keep the app login's password in step with the settings, once the role exists.
+def set_password(connection: Connection, role: str, password: str) -> None:
+    """Keep a login's password in step with the settings, once the role exists.
 
     Only its hash is sent, so the password itself cannot end up in the server's log.
     """
     raw = connection.connection.driver_connection
-    exists = raw.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", [APP_ROLE]).fetchone()
+    exists = raw.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", [role]).fetchone()
     if exists and password:
-        hashed = raw.pgconn.encrypt_password(password.encode(), APP_ROLE.encode()).decode()
+        hashed = raw.pgconn.encrypt_password(password.encode(), role.encode()).decode()
         statement = sql.SQL("ALTER ROLE {} PASSWORD {}")
-        raw.execute(statement.format(sql.Identifier(APP_ROLE), sql.Literal(hashed)))
+        raw.execute(statement.format(sql.Identifier(role), sql.Literal(hashed)))
 
 
 def run_migrations() -> None:
@@ -34,7 +34,10 @@ def run_migrations() -> None:
         context.configure(connection=connection, target_metadata=Base.metadata)
         with context.begin_transaction():
             context.run_migrations()
-            set_app_password(connection, settings.db_app_password.get_secret_value())
+            set_password(connection, APP_ROLE, settings.db_app_password.get_secret_value())
+            set_password(
+                connection, VERIFIER_ROLE, settings.db_verifier_password.get_secret_value()
+            )
     engine.dispose()
 
 

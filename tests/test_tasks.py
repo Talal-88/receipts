@@ -5,10 +5,11 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from receipts.models import ChangeLog, Refund, Task
-from receipts.tasks import use_task
+from receipts.tasks import TaskRunning, WorkStopped, close_task, open_task, run_task, use_task
+from receipts.verifier import PlannedRow
 
 
 def set_status(engine, task_id: int, status: str) -> None:
@@ -81,3 +82,122 @@ def close_and_read_log(engine, task_id: int) -> list[str]:
         return list(
             session.scalars(select(ChangeLog.table_name).where(ChangeLog.task_id == task_id))
         )
+
+
+PLAN = [
+    PlannedRow(
+        table="refunds", values={"order_id": 1042, "amount_baisa": 14_900, "reason": "Broken"}
+    )
+]
+
+
+def does_the_job(session) -> None:
+    session.add(Refund(order_id=1042, amount_baisa=14_900, reason="Broken"))
+
+
+@pytest.fixture
+def run(shop, verifier_engine, app_engine):
+    """Run a task with the two real logins, and return it with its receipt."""
+
+    def run_and_load(work) -> Task:
+        task_id = run_task(verifier_engine, app_engine, "Refund order 1042", PLAN, work)
+        return load(shop, task_id)
+
+    return run_and_load
+
+
+def load(engine, task_id: int) -> Task:
+    with Session(engine) as session:
+        return session.get_one(Task, task_id, options=[joinedload(Task.receipt)])
+
+
+def test_work_that_passes_every_check_gets_a_receipt(run):
+    task = run(does_the_job)
+
+    assert (task.status, task.notes) == ("done", [])
+    assert len(task.receipt.checks) == 4
+    assert all(check["passed"] for check in task.receipt.checks)
+
+
+def test_work_that_only_claims_to_be_done_gets_none(run):
+    task = run(lambda session: "Done! The refund has been sent.")
+
+    assert (task.status, task.receipt) == ("failed", None)
+    assert task.notes == [
+        "Every planned change was made: "
+        "no new row in refunds with amount_baisa 14900, order_id 1042, reason Broken"
+    ]
+
+
+def test_work_that_does_something_else_as_well_is_undone(shop, run):
+    def refunds_another_order_too(session):
+        does_the_job(session)
+        session.add(Refund(order_id=1040, amount_baisa=1_000, reason="While I am here"))
+
+    task = run(refunds_another_order_too)
+
+    assert (task.status, task.receipt) == ("failed", None)
+    assert task.notes[-1] == (
+        "The work stopped early: Nothing else was changed: insert in refunds, row 4"
+    )
+    with Session(shop) as session:
+        refunded = session.scalars(select(Refund.order_id).order_by(Refund.order_id)).all()
+    assert refunded == [1035, 1037]  # only the two that came with the sample shop
+
+
+def test_an_error_undoes_the_work_and_its_details_stay_in_the_log(run, caplog):
+    def refunds_more_than_was_paid(session):
+        does_the_job(session)
+        session.flush()
+        does_the_job(session)
+
+    task = run(refunds_more_than_was_paid)
+
+    assert (task.status, task.receipt) == ("failed", None)
+    assert task.notes[-1] == "The work stopped early: IntegrityError"
+    assert "0 baisa left to refund" in caplog.text
+
+
+def test_the_work_can_give_its_own_reason_for_stopping(run):
+    def gives_up(session):
+        raise WorkStopped("The order was cancelled meanwhile")
+
+    assert run(gives_up).notes[-1] == "The work stopped early: The order was cancelled meanwhile"
+
+
+def test_what_counts_is_what_was_saved_not_how_the_work_ended(shop, verifier_engine, app_engine):
+    """When a connection drops while saving, nobody knows if it was saved. So look."""
+    task_id = open_task(verifier_engine, "Refund order 1042", PLAN)
+    with Session(app_engine) as session, session.begin():
+        use_task(session, task_id)
+        does_the_job(session)
+
+    close_task(verifier_engine, task_id, problem="The connection was lost")
+
+    assert load(shop, task_id).status == "done"
+
+
+@pytest.mark.parametrize(("work", "outcome"), [(does_the_job, "done"), (None, "failed")])
+def test_a_task_left_open_by_a_crash_is_checked_before_the_next_one(
+    shop, verifier_engine, app_engine, run, work, outcome
+):
+    interrupted = open_task(verifier_engine, "Refund order 1042", PLAN)
+    if work:
+        with Session(app_engine) as session, session.begin():
+            use_task(session, interrupted)
+            work(session)
+
+    run(lambda session: None)
+
+    assert load(shop, interrupted).status == outcome
+
+
+def test_a_second_run_does_not_start_while_one_is_busy(shop, verifier_engine, app_engine):
+    def tries_to_start_another(session):
+        with pytest.raises(TaskRunning):
+            run_task(verifier_engine, app_engine, "Another task", PLAN, does_the_job)
+        does_the_job(session)
+
+    task_id = run_task(verifier_engine, app_engine, "First", PLAN, tries_to_start_another)
+
+    assert load(shop, task_id).status == "done"

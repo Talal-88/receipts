@@ -60,6 +60,13 @@ def app_pool(database: Settings) -> Iterator[Engine]:
     engine.dispose()
 
 
+@pytest.fixture(scope="session")
+def verifier_pool(database: Settings) -> Iterator[Engine]:
+    engine = create_engine(database.verifier_database_url)
+    yield engine
+    engine.dispose()
+
+
 @pytest.fixture
 def engine(owner_pool: Engine) -> Engine:
     """A migrated database with no rows in it, connected as the owner."""
@@ -73,6 +80,12 @@ def engine(owner_pool: Engine) -> Engine:
 def app_engine(engine: Engine, app_pool: Engine) -> Engine:
     """The same database, connected as the limited login the API uses."""
     return app_pool
+
+
+@pytest.fixture
+def verifier_engine(engine: Engine, verifier_pool: Engine) -> Engine:
+    """The same database, connected as the login that closes tasks and writes receipts."""
+    return verifier_pool
 
 
 @pytest.fixture

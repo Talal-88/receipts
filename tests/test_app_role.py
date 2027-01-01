@@ -5,23 +5,17 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session
 
-from receipts.models import ChangeLog, Order, Product, Refund, Task
+from receipts.models import ChangeLog, Order, Product, Refund
 from receipts.seed import seed
 from receipts.tasks import use_task
 
 
-def test_app_changes_are_logged_under_its_task(engine, app_engine):
-    seed(engine)
-
+def test_app_changes_are_logged_under_its_task(shop, app_engine, task_id):
     with Session(app_engine) as session, session.begin():
-        task = Task(summary="Refund order 1042")
-        session.add(task)
-        session.flush()
-        use_task(session, task.id)
+        use_task(session, task_id)
         session.add(Refund(order_id=1042, amount_baisa=14_900, reason="Arrived broken"))
         session.get_one(Order, 1044).status = "cancelled"
         session.get_one(Product, 1).stock = 39
-        task_id = task.id
 
     with Session(app_engine) as session:
         logged = session.scalars(select(ChangeLog.table_name).where(ChangeLog.task_id == task_id))
@@ -48,6 +42,11 @@ def test_app_changes_are_logged_under_its_task(engine, app_engine):
         "INSERT INTO refunds (id, order_id, amount_baisa, reason) VALUES (99, 1042, 1, 'x')",
         "INSERT INTO refunds (created_at, order_id, amount_baisa, reason) "
         "VALUES ('2020-01-01', 1042, 1, 'x')",
+        # Whoever does the work cannot open a task, call it done or sign its receipt.
+        "INSERT INTO tasks (summary) VALUES ('Something on the side')",
+        "UPDATE tasks SET status = 'done'",
+        "INSERT INTO receipts (task_id, checks) VALUES (1, '[]')",
+        "SET ROLE receipts_verifier",
     ],
 )
 def test_app_login_is_refused(engine, app_engine, statement):
@@ -87,8 +86,9 @@ def test_app_login_cannot_put_the_log_trigger_on_a_table(engine, app_engine):
             connection.execute(text("DROP TABLE decoy"))
 
 
-def test_app_login_may_run_none_of_our_functions(app_engine):
-    with app_engine.connect() as connection:
+@pytest.mark.parametrize("login", ["app_engine", "verifier_engine"])
+def test_our_functions_are_for_triggers_only(request, login):
+    with request.getfixturevalue(login).connect() as connection:
         allowed = connection.scalars(
             text(
                 "SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace "

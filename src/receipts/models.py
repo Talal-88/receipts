@@ -130,7 +130,24 @@ class Task(Base):
     id: Mapped[int] = mapped_column(Identity(), primary_key=True)
     summary: Mapped[str]
     status: Mapped[str] = mapped_column(server_default="open")
+    plan: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'"))  # rows it should add
+    notes: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'"))  # why it is not done
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    receipt: Mapped["Receipt | None"] = relationship(back_populates="task")
+
+
+class Receipt(Base):
+    """Shows that a task changed what it planned to and nothing else. Written once, never edited."""
+
+    __tablename__ = "receipts"
+
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id"), unique=True)
+    checks: Mapped[list] = mapped_column(JSONB)  # each check with its result
+    issued_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    task: Mapped[Task] = relationship(back_populates="receipt")
 
 
 class ChangeLog(Base):

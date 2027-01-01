@@ -36,6 +36,8 @@ def check_task(session: Session, task_id: int, plan: Sequence[PlannedRow]) -> li
         select(ChangeLog).where(ChangeLog.task_id == task_id).order_by(ChangeLog.id)
     ).all()
     missing, unplanned = compare(plan, entries)
+    if not plan:
+        missing = ["nothing was planned"]  # or doing nothing would earn a receipt
     latest = {(entry.table_name, entry.row_id): entry for entry in entries}.values()
     totals = refund_totals(session, entries)
     return [
@@ -75,7 +77,9 @@ def compare(
     for planned in plan:
         match = next((entry for entry in left if fulfils(entry, planned)), None)
         if match is None:
-            wanted = ", ".join(f"{column} {value}" for column, value in planned.values.items())
+            wanted = ", ".join(
+                f"{column} {value}" for column, value in sorted(planned.values.items())
+            )
             missing.append(f"no new row in {planned.table} with {wanted}")
         else:
             left.remove(match)

@@ -36,7 +36,7 @@ Start the database:
 docker compose up -d --wait
 ```
 
-Create the tables, and the limited database login the API uses:
+Create the tables, and the two limited database logins the app uses:
 
 ```powershell
 uv run alembic upgrade head

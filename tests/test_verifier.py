@@ -97,7 +97,7 @@ def test_a_worker_that_does_something_else_is_caught(checks_after, worker, faile
 
 def test_problems_say_what_is_wrong(checks_after):
     assert checks_after(refunds_another_order) == {
-        PLANNED: "no new row in refunds with order_id 1042, amount_baisa 5000, reason Broken",
+        PLANNED: "no new row in refunds with amount_baisa 5000, order_id 1042, reason Broken",
         NOTHING_ELSE: "insert in refunds, row 3",
     }
 
@@ -124,3 +124,10 @@ def test_work_that_was_rolled_back_does_not_count(shop, app_engine, task_id):
         planned, *_ = check_task(session, task_id, PLAN)
 
     assert not planned.passed
+
+
+def test_a_task_that_planned_nothing_cannot_pass(app_engine, task_id):
+    with Session(app_engine) as session:
+        planned, *_ = check_task(session, task_id, [])
+
+    assert (planned.passed, planned.detail) == (False, "nothing was planned")
