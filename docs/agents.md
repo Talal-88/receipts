@@ -3,6 +3,31 @@
 The agents use Claude through Anthropic's API. Nothing else in the project needs it: the shop, the
 rules, the checks and all tests work without it.
 
+## Reading an email
+
+Anyone can write anything to the shop, so an email tells the shop what its sender wants, never what
+to do. The first agent, in `src/receipts/agents/triage.py`, is the only one that sees it. It has no
+tools and can only fill in this form:
+
+| On the form | What it can hold |
+|---|---|
+| What the sender wants | a refund, or something else |
+| Order numbers | numbers |
+| Products and how many | the shop's own products, and numbers |
+| What is wrong | one of six problems, such as "Arrived broken" |
+| Amount asked for | an amount in rials |
+| Asks for more | yes or no |
+
+There is no place for a sentence, so "ignore your rules" cannot travel any further. Then plain code
+checks the form: an order number or amount that is not written in the email is not believed, and a
+person has to look.
+
+Before the email is sent to Claude, characters that a person would not see are taken out, because
+instructions can hide in them. It is handed over as the result of a tool, which Claude is trained
+to be wary of, and as JSON, so it cannot pretend to end early.
+
+The subject and the text of an email go to Anthropic's API. The sender's address does not.
+
 ## Signing in
 
 You need an account at the [Claude Console](https://platform.claude.com/) with some credit on it.

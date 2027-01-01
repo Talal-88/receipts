@@ -10,6 +10,16 @@ import httpx2
 
 tool_numbers = count(1)
 
+# What the first agent makes of an email that only says that something arrived broken.
+EMPTY_FORM = {
+    "wants": "a refund",
+    "order_numbers": [],
+    "items": [],
+    "problem": "Arrived broken",
+    "amount_omr": None,
+    "asks_for_more": False,
+}
+
 
 def reply(*content: dict, stop_reason: str = "end_turn") -> dict:
     """An answer from Claude. It can start with thinking, so every answer here does."""

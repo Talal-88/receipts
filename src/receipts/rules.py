@@ -15,6 +15,8 @@ from receipts.money import omr
 APPROVAL_LIMIT_BAISA = 20_000
 REFUND_WINDOW = timedelta(days=30)
 
+Number = Annotated[int, Field(ge=1, le=2**63 - 1)]  # what the database can hold
+
 
 def one_line(text: str) -> str:
     """A customer's words end up in logs and on screens, so keep them printable and short."""
@@ -26,11 +28,11 @@ class RefundRequest(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    order_id: Annotated[int, Field(ge=1, le=2**63 - 1)]
+    order_id: Number
     customer_email: Annotated[str, Field(max_length=320)]
     reason: Annotated[str, Field(max_length=500), AfterValidator(one_line), Field(min_length=1)]
     # Left out, it means everything that has not been refunded yet.
-    amount_baisa: Annotated[int, Field(gt=0, le=2**63 - 1)] | None = None
+    amount_baisa: Number | None = None
 
 
 @dataclass(frozen=True)
