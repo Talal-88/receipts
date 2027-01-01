@@ -23,6 +23,13 @@ Everything else is **allowed**, for the whole order or for a part of it.
 The 20 OMR limit covers all of a customer's orders together. If it covered each refund alone,
 "refund my last five orders" would pass as five small refunds.
 
+## Making a refund
+
+`issue_refund` checks the rules again in the same transaction that writes the refund, because
+something may have changed since they were first checked. Meanwhile it holds all of the customer's
+orders, so two requests at the same moment are judged one after the other and the second one sees
+the first.
+
 ## The database's own limit
 
 Whatever the code does, the database refuses a refund that would give back more than was paid for
