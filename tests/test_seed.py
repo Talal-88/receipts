@@ -1,8 +1,10 @@
+from datetime import UTC, datetime
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from receipts.models import Customer, Order, Product
-from receipts.seed import CUSTOMERS, ORDERS, PRODUCTS, seed
+from receipts.models import Customer, Order, Product, Task
+from receipts.seed import CUSTOMERS, ORDERS, PRODUCTS, main, seed
 
 
 def test_seed_adds_the_shop(engine):
@@ -23,6 +25,14 @@ def test_seed_adds_the_shop(engine):
         assert order.refunds == []
 
 
+def test_order_dates_count_back_from_the_day_the_shop_is_loaded(engine):
+    seed(engine)
+
+    with Session(engine) as session:
+        placed_at = session.get_one(Order, 1042).placed_at
+    assert (datetime.now(UTC) - placed_at).days == 8
+
+
 def test_no_seeded_order_is_refunded_more_than_was_paid(engine):
     seed(engine)
 
@@ -38,11 +48,20 @@ def test_seeding_twice_adds_nothing(engine):
     assert seed(engine) is False
 
 
-def test_new_orders_are_numbered_after_the_seeded_ones(engine, in_task):
-    seed(engine)
-
+def test_new_orders_are_numbered_after_the_seeded_ones(shop, in_task):
     with in_task() as session:
         order = Order(customer_id=1)
         session.add(order)
         session.flush()
         assert order.id == 1045
+
+
+def test_reset_starts_over(shop, database, in_task):
+    with in_task() as session:
+        session.get_one(Product, 1).stock = 0
+
+    main(["--reset"], database)
+
+    with Session(shop) as session:
+        assert session.get_one(Product, 1).stock == 40
+        assert session.scalars(select(Task.summary)).all() == ["Add the made-up shop"]

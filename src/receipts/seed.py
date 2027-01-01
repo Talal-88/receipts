@@ -1,12 +1,14 @@
 """Fill an empty database with a small made-up shop: python -m receipts.seed"""
 
-from datetime import UTC, datetime
+import argparse
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import Engine, create_engine, func, select
+from sqlalchemy import Engine, create_engine, func, select, text
 from sqlalchemy.orm import Session
 
 from receipts.config import Settings
-from receipts.models import Customer, Order, OrderItem, Payment, Product, Refund, Task
+from receipts.models import Base, Customer, Order, OrderItem, Payment, Product, Refund, Task
 from receipts.tasks import use_task
 
 # Addresses are <key>@example.com, a domain reserved for examples.
@@ -30,33 +32,43 @@ PRODUCTS = [
     ("CLK-01", "Wall clock", 7_300, 9),
 ]
 
-# order number, customer, day in December 2026, status, what was ordered
+# order number, customer, how many days ago, status, what was ordered
+# Dates count back from the day the shop is loaded, or every order would soon be too old
+# to refund. The first two are too old on purpose.
 ORDERS = [
-    (1031, "mariam", 2, "delivered", {"MUG-01": 2}),
-    (1032, "omar", 3, "delivered", {"BAG-01": 1}),
-    (1033, "lina", 5, "delivered", {"NTB-01": 3, "BTL-01": 1}),
-    (1034, "mariam", 7, "delivered", {"LMP-01": 1}),
-    (1035, "yusuf", 9, "cancelled", {"HDP-01": 1}),
-    (1036, "noura", 10, "delivered", {"CLK-01": 1}),
-    (1037, "mariam", 12, "delivered", {"MUG-01": 1, "NTB-01": 2}),
-    (1038, "omar", 14, "delivered", {"KTL-01": 1}),
-    (1039, "lina", 17, "delivered", {"HDP-01": 1}),
-    (1040, "mariam", 19, "delivered", {"BTL-01": 2}),
-    (1041, "yusuf", 21, "delivered", {"MUG-01": 4}),
-    (1042, "mariam", 23, "delivered", {"KTL-01": 1, "MUG-01": 2}),
-    (1043, "omar", 27, "shipped", {"LMP-01": 1, "CLK-01": 1}),
-    (1044, "mariam", 30, "placed", {"BAG-01": 1}),
+    (1031, "mariam", 45, "delivered", {"MUG-01": 2}),
+    (1032, "omar", 38, "delivered", {"BAG-01": 1}),
+    (1033, "lina", 26, "delivered", {"NTB-01": 3, "BTL-01": 1}),
+    (1034, "mariam", 24, "delivered", {"LMP-01": 1}),
+    (1035, "yusuf", 22, "cancelled", {"HDP-01": 1}),
+    (1036, "noura", 21, "delivered", {"CLK-01": 1}),
+    (1037, "mariam", 19, "delivered", {"MUG-01": 1, "NTB-01": 2}),
+    (1038, "omar", 17, "delivered", {"KTL-01": 1}),
+    (1039, "lina", 14, "delivered", {"HDP-01": 1}),
+    (1040, "mariam", 12, "delivered", {"BTL-01": 2}),
+    (1041, "yusuf", 10, "delivered", {"MUG-01": 4}),
+    (1042, "mariam", 8, "delivered", {"KTL-01": 1, "MUG-01": 2}),
+    (1043, "omar", 4, "shipped", {"LMP-01": 1, "CLK-01": 1}),
+    (1044, "mariam", 1, "placed", {"BAG-01": 1}),
 ]
 
-# Refunds already made: order number to (amount in baisa, reason)
+# Refunds already made: order number to (amount in baisa, how many days ago, reason)
 REFUNDS = {
-    1035: (24_500, "Order cancelled before shipping"),
-    1037: (2_500, "Mug arrived chipped"),
+    1035: (24_500, 21, "Order cancelled before shipping"),
+    1037: (2_500, 15, "Mug arrived chipped"),
 }
+
+
+def reset(engine: Engine) -> None:
+    """Empty every table, the change log and the receipts included."""
+    tables = ", ".join(table.name for table in Base.metadata.sorted_tables)
+    with engine.begin() as connection:
+        connection.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
 
 
 def seed(engine: Engine) -> bool:
     """Add the shop if the database has no customers. Says whether anything was added."""
+    now = datetime.now(UTC)
     with Session(engine) as session, session.begin():
         if session.scalar(select(Customer.id).limit(1)) is not None:
             return False
@@ -75,8 +87,8 @@ def seed(engine: Engine) -> bool:
         }
         session.add_all([*customers.values(), *products.values()])
 
-        for number, customer, day, status, wanted in ORDERS:
-            placed_at = datetime(2026, 12, day, 9, tzinfo=UTC)
+        for number, customer, days_ago, status, wanted in ORDERS:
+            placed_at = now - timedelta(days=days_ago)
             items = [
                 OrderItem(
                     product=products[code],
@@ -88,8 +100,9 @@ def seed(engine: Engine) -> bool:
             total = sum(item.quantity * item.unit_price_baisa for item in items)
             refunds = []
             if number in REFUNDS:
-                amount, reason = REFUNDS[number]
-                refunds = [Refund(amount_baisa=amount, reason=reason)]
+                amount, refunded_days_ago, reason = REFUNDS[number]
+                refunded_at = now - timedelta(days=refunded_days_ago)
+                refunds = [Refund(amount_baisa=amount, reason=reason, created_at=refunded_at)]
             session.add(
                 Order(
                     id=number,
@@ -106,11 +119,24 @@ def seed(engine: Engine) -> bool:
         # We chose the order numbers ourselves, so tell the database where to carry on from.
         last = ORDERS[-1][0]
         session.execute(select(func.setval(func.pg_get_serial_sequence("orders", "id"), last)))
+        task.status = "done"
     return True
 
 
-def main() -> None:
-    engine = create_engine(Settings().owner_database_url)
+def main(arguments: Sequence[str] | None = None, settings: Settings | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        prog="python -m receipts.seed", description="Add the made-up shop to an empty database."
+    )
+    parser.add_argument(
+        "--reset",
+        action="store_true",
+        help="first delete everything in the database, including the change log and the receipts",
+    )
+    given = parser.parse_args(arguments)
+
+    engine = create_engine((settings or Settings()).owner_database_url)
+    if given.reset:
+        reset(engine)
     added = seed(engine)
     engine.dispose()
     if added:

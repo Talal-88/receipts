@@ -29,6 +29,11 @@ inside its transaction, and the database refuses to change a shop table without 
 lasts only until that transaction ends, so a reused connection cannot carry a task into later
 work.
 
+A task is open, waiting for a person, refused, done or failed. Only an open task can change the
+shop, and only one task is open at a time, so the entries with its number are everything that
+changed meanwhile. Refused, done and failed are final: such a task cannot be opened again or
+change anything more. Closing a task waits for any change it is still making.
+
 ## Seeing what happened
 
 `GET /api/orders/{id}` returns an order with its items, what was paid and refunded, and every
@@ -38,21 +43,29 @@ not orders, so they are not listed here.
 ## Who can change what
 
 The API logs in as `receipts_app`, which does not own the tables. It can read everything, add
-tasks and refunds, and update an order's status and a product's stock. It cannot delete rows,
-cannot write to `change_log` and cannot switch the triggers off: the triggers write the log with
-the owner's rights. For the same reason it may not attach that trigger function to a table or
-create temporary tables, which would let it log a change that never happened.
+refunds, and update an order's status and a product's stock. It cannot delete rows, cannot write
+to `change_log` and cannot switch the triggers off: the triggers write the log with the owner's
+rights. For the same reason it may not attach that trigger function to a table or create temporary
+tables, which would let it log a change that never happened.
 
 This guards against mistakes and misbehaving code, not against whoever runs the database. The
 owner login, used by migrations and the sample data, can still edit the log, or empty a table
-with `TRUNCATE`, which the triggers do not see. The task id is set by the application, so the log
-is only as honest about the task as that code.
+with `TRUNCATE`, which the triggers do not see.
+
+Tasks and [receipts](receipts.md) belong to another login, `receipts_verifier`, which cannot
+change the shop. Only one task is open at a time and the API's login cannot open one, so it cannot
+book a change on the wrong task.
 
 ## Sample data
 
 `uv run python -m receipts.seed` adds five customers, eight products and fourteen orders
 (numbers 1031 to 1044) to an empty database. Two refunds have already been made, so there is
-something to refuse when a customer asks twice. Every address ends in `example.com`.
+something to refuse when a customer asks twice. Order dates count back from the day you load the
+shop, so most orders are recent enough to [refund](refunds.md). Every address ends in
+`example.com`.
+
+To start over, or once the orders have become too old, add `--reset`. It first deletes everything
+in the database, including the change log and the receipts.
 
 ## Changing the tables
 

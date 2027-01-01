@@ -4,7 +4,9 @@ from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
-APP_ROLE = "receipts_app"  # the database login the API uses, created by a migration
+# Database logins with few rights, created by migrations.
+APP_ROLE = "receipts_app"  # the API, and whoever does the work
+VERIFIER_ROLE = "receipts_verifier"  # opens tasks, checks them and issues receipts
 
 
 class Settings(BaseSettings):
@@ -22,11 +24,17 @@ class Settings(BaseSettings):
     db_user: str = "receipts"  # owns the tables
     db_password: SecretStr = SecretStr("")
     db_app_password: SecretStr = SecretStr("")
+    db_verifier_password: SecretStr = SecretStr("")
 
     @property
     def database_url(self) -> URL:
-        """For the API: a login that cannot edit the change log."""
+        """For the API and the work: a login that cannot edit the change log or close a task."""
         return self._url(APP_ROLE, self.db_app_password)
+
+    @property
+    def verifier_database_url(self) -> URL:
+        """For running and checking tasks: a login that cannot change the shop."""
+        return self._url(VERIFIER_ROLE, self.db_verifier_password)
 
     @property
     def owner_database_url(self) -> URL:

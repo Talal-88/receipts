@@ -36,7 +36,7 @@ Start the database:
 docker compose up -d --wait
 ```
 
-Create the tables, and the limited database login the API uses:
+Create the tables, and the two limited database logins the app uses:
 
 ```powershell
 uv run alembic upgrade head
@@ -70,6 +70,36 @@ has changed on it. Settings are in [.env.example](.env.example).
 The API has no login, so keep it on this computer. It only answers requests addressed to
 `localhost` or `127.0.0.1`, which stops a web page from reaching it under another name.
 
+## Ask for a refund
+
+There is no email yet, so ask from the command line:
+
+```powershell
+uv run python -m receipts.refunds 1042 mariam@example.com "Arrived broken"
+```
+
+```
+Task 2: Refund order 1042
+Done
+
+What changed
+  insert in refunds, row 3: amount_baisa 14900, order_id 1042, reason Arrived broken
+
+Receipt, issued 2027-01-01 11:09
+  [x] Every planned change was made: 1 of 1
+  [x] Nothing else was changed: 1 logged, 1 planned
+  [x] The shop matches the change log: rows compared: 1
+  [x] No order got back more than was paid: order 1042: 14.900 OMR of 14.900 OMR
+```
+
+Ask again and it is refused, because nothing is left. Lina's order 1039 costs more than the
+[rules](docs/refunds.md) let through, so it waits for approval. To start over, delete everything
+and load the shop again:
+
+```powershell
+uv run python -m receipts.seed --reset
+```
+
 ## Test
 
 The API tests use the database, so start it first. They build their own `receipts_test`
@@ -86,6 +116,8 @@ npm --prefix web test
 ## Docs
 
 - [The shop's data](docs/data.md)
+- [Refunds](docs/refunds.md)
+- [Receipts, and how a task is checked](docs/receipts.md)
 
 ## License
 

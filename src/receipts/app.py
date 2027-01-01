@@ -6,7 +6,8 @@ from fastapi import FastAPI, Response
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel
 
-from receipts import __version__, orders
+from receipts import __version__
+from receipts.api import orders, tasks
 from receipts.config import Settings
 from receipts.db import database_is_up, make_engine
 
@@ -22,7 +23,7 @@ class Health(BaseModel):
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
-    engine = make_engine(settings or Settings())
+    engine = make_engine((settings or Settings()).database_url)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -33,6 +34,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = engine
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS, www_redirect=False)
     app.include_router(orders.router)
+    app.include_router(tasks.router)
 
     @app.get("/api/health", responses={503: {"model": Health}})
     def health(response: Response) -> Health:
