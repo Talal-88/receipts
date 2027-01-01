@@ -23,6 +23,25 @@ Everything else is **allowed**, for the whole order or for a part of it.
 The 20 OMR limit covers all of a customer's orders together. If it covered each refund alone,
 "refund my last five orders" would pass as five small refunds.
 
+## From request to receipt
+
+Every request becomes a task, whatever the answer:
+
+- **Refused:** the task is kept with the reason.
+- **Waiting:** the task is kept with the reason and its plan. Approving it is not built yet.
+- **Allowed:** the plan is one new refund with this order, amount and reason. The refund is made,
+  then [checked](receipts.md).
+
+The amount is settled when the request is judged. If the shop changes before the refund is made, the
+task fails rather than refund something else.
+
+```powershell
+uv run python -m receipts.refunds 1042 mariam@example.com "Arrived broken" --amount 5.000
+```
+
+Without `--amount` it asks for everything that is left. The exit code is 1 if the task failed or
+could not start.
+
 ## Making a refund
 
 `issue_refund` checks the rules again in the same transaction that writes the refund, because

@@ -24,7 +24,7 @@ class TaskDetail(BaseModel):
     status: Literal["open", "waiting", "refused", "done", "failed"]
     created_at: datetime
     plan: list[PlannedRow]
-    notes: list[str]  # why it is not done
+    notes: list[str]  # such as why it failed
     receipt: ReceiptDetail | None
     changes: list[Change]
 

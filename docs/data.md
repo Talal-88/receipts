@@ -64,6 +64,9 @@ something to refuse when a customer asks twice. Order dates count back from the 
 shop, so most orders are recent enough to [refund](refunds.md). Every address ends in
 `example.com`.
 
+To start over, or once the orders have become too old, add `--reset`. It first deletes everything
+in the database, including the change log and the receipts.
+
 ## Changing the tables
 
 The tables are managed with [Alembic](https://alembic.sqlalchemy.org/). After editing

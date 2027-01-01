@@ -3,8 +3,8 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from receipts.models import Customer, Order, Product
-from receipts.seed import CUSTOMERS, ORDERS, PRODUCTS, seed
+from receipts.models import Customer, Order, Product, Task
+from receipts.seed import CUSTOMERS, ORDERS, PRODUCTS, main, seed
 
 
 def test_seed_adds_the_shop(engine):
@@ -54,3 +54,14 @@ def test_new_orders_are_numbered_after_the_seeded_ones(shop, in_task):
         session.add(order)
         session.flush()
         assert order.id == 1045
+
+
+def test_reset_starts_over(shop, database, in_task):
+    with in_task() as session:
+        session.get_one(Product, 1).stock = 0
+
+    main(["--reset"], database)
+
+    with Session(shop) as session:
+        assert session.get_one(Product, 1).stock == 40
+        assert session.scalars(select(Task.summary)).all() == ["Add the made-up shop"]

@@ -8,7 +8,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from receipts.models import ChangeLog, Refund, Task
-from receipts.tasks import TaskRunning, WorkStopped, close_task, open_task, run_task, use_task
+from receipts.tasks import TaskRunning, WorkStopped, close_task, record_task, run_task, use_task
 from receipts.verifier import PlannedRow
 
 
@@ -167,7 +167,7 @@ def test_the_work_can_give_its_own_reason_for_stopping(run):
 
 def test_what_counts_is_what_was_saved_not_how_the_work_ended(shop, verifier_engine, app_engine):
     """When a connection drops while saving, nobody knows if it was saved. So look."""
-    task_id = open_task(verifier_engine, "Refund order 1042", PLAN)
+    task_id = record_task(verifier_engine, "Refund order 1042", PLAN)
     with Session(app_engine) as session, session.begin():
         use_task(session, task_id)
         does_the_job(session)
@@ -181,7 +181,7 @@ def test_what_counts_is_what_was_saved_not_how_the_work_ended(shop, verifier_eng
 def test_a_task_left_open_by_a_crash_is_checked_before_the_next_one(
     shop, verifier_engine, app_engine, run, work, outcome
 ):
-    interrupted = open_task(verifier_engine, "Refund order 1042", PLAN)
+    interrupted = record_task(verifier_engine, "Refund order 1042", PLAN)
     if work:
         with Session(app_engine) as session, session.begin():
             use_task(session, interrupted)

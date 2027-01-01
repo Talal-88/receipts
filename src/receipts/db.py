@@ -1,17 +1,15 @@
 import logging
 
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import URL, Engine, create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
-
-from receipts.config import Settings
 
 log = logging.getLogger(__name__)
 
 
-def make_engine(settings: Settings) -> Engine:
+def make_engine(url: URL) -> Engine:
     """Set up the connection pool. Nothing connects until the first query."""
     return create_engine(
-        settings.database_url,
+        url,
         pool_pre_ping=True,
         connect_args={"connect_timeout": 2},
     )

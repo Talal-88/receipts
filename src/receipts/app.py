@@ -23,7 +23,7 @@ class Health(BaseModel):
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
-    engine = make_engine(settings or Settings())
+    engine = make_engine((settings or Settings()).database_url)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:

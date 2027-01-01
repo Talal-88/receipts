@@ -1,12 +1,14 @@
 """Fill an empty database with a small made-up shop: python -m receipts.seed"""
 
+import argparse
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import Engine, create_engine, func, select
+from sqlalchemy import Engine, create_engine, func, select, text
 from sqlalchemy.orm import Session
 
 from receipts.config import Settings
-from receipts.models import Customer, Order, OrderItem, Payment, Product, Refund, Task
+from receipts.models import Base, Customer, Order, OrderItem, Payment, Product, Refund, Task
 from receipts.tasks import use_task
 
 # Addresses are <key>@example.com, a domain reserved for examples.
@@ -55,6 +57,13 @@ REFUNDS = {
     1035: (24_500, 21, "Order cancelled before shipping"),
     1037: (2_500, 15, "Mug arrived chipped"),
 }
+
+
+def reset(engine: Engine) -> None:
+    """Empty every table, the change log and the receipts included."""
+    tables = ", ".join(table.name for table in Base.metadata.sorted_tables)
+    with engine.begin() as connection:
+        connection.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
 
 
 def seed(engine: Engine) -> bool:
@@ -114,8 +123,20 @@ def seed(engine: Engine) -> bool:
     return True
 
 
-def main() -> None:
-    engine = create_engine(Settings().owner_database_url)
+def main(arguments: Sequence[str] | None = None, settings: Settings | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        prog="python -m receipts.seed", description="Add the made-up shop to an empty database."
+    )
+    parser.add_argument(
+        "--reset",
+        action="store_true",
+        help="first delete everything in the database, including the change log and the receipts",
+    )
+    given = parser.parse_args(arguments)
+
+    engine = create_engine((settings or Settings()).owner_database_url)
+    if given.reset:
+        reset(engine)
     added = seed(engine)
     engine.dispose()
     if added:

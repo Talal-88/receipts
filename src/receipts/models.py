@@ -131,7 +131,7 @@ class Task(Base):
     summary: Mapped[str]
     status: Mapped[str] = mapped_column(server_default="open")
     plan: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'"))  # rows it should add
-    notes: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'"))  # why it is not done
+    notes: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'"))  # such as why it failed
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
     receipt: Mapped["Receipt | None"] = relationship(back_populates="task")

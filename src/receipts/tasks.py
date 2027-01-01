@@ -47,7 +47,7 @@ def run_task(
         if not running.scalar(select(func.pg_try_advisory_xact_lock(RUN_LOCK))):
             raise TaskRunning("Another task is still running")
         close_leftover(verifier)
-        task_id = open_task(verifier, summary, plan)
+        task_id = record_task(verifier, summary, plan)
         problem = None
         try:
             with Session(worker) as session, session.begin():
@@ -65,10 +65,21 @@ def run_task(
         return task_id
 
 
-def open_task(verifier: Engine, summary: str, plan: Sequence[PlannedRow]) -> int:
-    """Record the plan before any work starts. Neither login can change it afterwards."""
+def record_task(
+    verifier: Engine,
+    summary: str,
+    plan: Sequence[PlannedRow] = (),
+    status: str = "open",
+    notes: Sequence[str] = (),
+) -> int:
+    """Write a task down with its plan, which neither login can change afterwards."""
     with Session(verifier) as session, session.begin():
-        task = Task(summary=summary, plan=[row.model_dump() for row in plan])
+        task = Task(
+            summary=summary,
+            plan=[row.model_dump() for row in plan],
+            status=status,
+            notes=list(notes),
+        )
         session.add(task)
         session.flush()
         return task.id

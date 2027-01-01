@@ -12,8 +12,8 @@ from sqlalchemy.orm import Session
 
 from receipts.app import create_app
 from receipts.config import Settings
-from receipts.models import Base, Task
-from receipts.seed import seed
+from receipts.models import Task
+from receipts.seed import reset, seed
 from receipts.tasks import use_task
 
 ALEMBIC_INI = Path(__file__).parent.parent / "alembic.ini"
@@ -72,9 +72,7 @@ def verifier_pool(database: Settings) -> Iterator[Engine]:
 @pytest.fixture
 def engine(owner_pool: Engine) -> Engine:
     """A migrated database with no rows in it, connected as the owner."""
-    tables = ", ".join(table.name for table in Base.metadata.sorted_tables)
-    with owner_pool.begin() as connection:
-        connection.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+    reset(owner_pool)
     return owner_pool
 
 
