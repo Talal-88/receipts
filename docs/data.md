@@ -40,7 +40,8 @@ not orders, so they are not listed here.
 The API logs in as `receipts_app`, which does not own the tables. It can read everything, add
 tasks and refunds, and update an order's status and a product's stock. It cannot delete rows,
 cannot write to `change_log` and cannot switch the triggers off: the triggers write the log with
-the owner's rights.
+the owner's rights. For the same reason it may not attach that trigger function to a table or
+create temporary tables, which would let it log a change that never happened.
 
 This guards against mistakes and misbehaving code, not against whoever runs the database. The
 owner login, used by migrations and the sample data, can still edit the log, or empty a table

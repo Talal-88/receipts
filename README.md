@@ -67,6 +67,9 @@ Open http://127.0.0.1:5173. The API is on port 8000, with its endpoints listed a
 [/api/orders/1042](http://127.0.0.1:8000/api/orders/1042) to see an order and everything that
 has changed on it. Settings are in [.env.example](.env.example).
 
+The API has no login, so keep it on this computer. It only answers requests addressed to
+`localhost` or `127.0.0.1`, which stops a web page from reaching it under another name.
+
 ## Test
 
 The API tests use the database, so start it first. They build their own `receipts_test`
