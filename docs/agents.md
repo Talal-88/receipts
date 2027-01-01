@@ -62,6 +62,24 @@ For a clear refund, this check could write the plan by itself. The planner is th
 emails, where it suggests and a person decides, and for the work on orders and stock that comes
 later.
 
+## Doing the work
+
+The third agent, in `src/receipts/agents/worker.py`, gets the checked plan and two tools:
+
+- `look_up_order` shows an order of this customer.
+- `refund_order` makes a refund, after the refund rules were checked once more.
+
+The agent chooses an order and an amount. The customer and the reason come from plain code, so it
+cannot refund someone else's order. If a tool refuses, the agent is told why.
+
+The tools do not know the plan, and nobody takes the agent's word for having followed it. The
+database is [compared with the plan](receipts.md) before anything is saved, as for every task. A
+worker that refunds another order, or says that it is done without doing anything, gets no receipt,
+and what it did is undone. It gets no further turn after 8 turns or 2 minutes.
+
+All of this is one database transaction, which stays open while the agent thinks. That is fine
+here, because only one task runs at a time. A busy shop would have to do it in shorter steps.
+
 ## Signing in
 
 You need an account at the [Claude Console](https://platform.claude.com/) with some credit on it.
