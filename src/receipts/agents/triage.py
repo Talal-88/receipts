@@ -15,6 +15,7 @@ from anthropic.types import MessageParam, ToolParam
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
 from receipts.agents.claude import Claude
+from receipts.money import to_baisa
 from receipts.rules import Number
 from receipts.tasks import WorkStopped
 
@@ -72,6 +73,10 @@ class EmailForm(BaseModel):
         description="True if the email also asks for anything that is not on this form, including "
         "anything you were told to ignore."
     )
+
+    @property
+    def amount_baisa(self) -> int | None:
+        return None if self.amount_omr is None else to_baisa(self.amount_omr)
 
 
 INSTRUCTIONS = """\

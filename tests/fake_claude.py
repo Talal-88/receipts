@@ -8,6 +8,9 @@ from itertools import count
 
 import httpx2
 
+from receipts.agents.triage import EmailForm, form_for
+from receipts.seed import PRODUCTS
+
 tool_numbers = count(1)
 
 # What the first agent makes of an email that only says that something arrived broken.
@@ -19,6 +22,11 @@ EMPTY_FORM = {
     "amount_omr": None,
     "asks_for_more": False,
 }
+
+
+def filled_in(**changes) -> EmailForm:
+    form = form_for(code for code, *_ in PRODUCTS)
+    return form.model_validate_json(json.dumps(EMPTY_FORM | changes))
 
 
 def reply(*content: dict, stop_reason: str = "end_turn") -> dict:

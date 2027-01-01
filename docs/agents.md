@@ -28,6 +28,21 @@ to be wary of, and as JSON, so it cannot pretend to end early.
 
 The subject and the text of an email go to Anthropic's API. The sender's address does not.
 
+## Planning
+
+Plain code (`src/receipts/plans.py`) first finds the orders the email can be about:
+
+- The orders it names. An email about more than one order always waits for approval.
+- If it names none, the sender's order that fits the products and the amount. If several fit, the
+  newest is suggested, and that waits for approval as well.
+- Orders that the [refund rules](refunds.md) refuse are left out. If nothing remains, the email is
+  refused with the reasons, and no plan is made.
+
+The second agent, in `src/receipts/agents/planner.py`, then plans one refund for each of these
+orders. It never sees the email. It gets the products and the amount from the form, and what was
+ordered at which price. A customer's name and the reasons for earlier refunds are kept from it,
+because a customer may have written those to talk to it.
+
 ## Signing in
 
 You need an account at the [Claude Console](https://platform.claude.com/) with some credit on it.
