@@ -1,6 +1,6 @@
 [project]
 name = "receipts"
-version = "0.1.0"
+version = "0.2.0"
 description = "Agents run a made-up shop's back office, and every task gets a receipt of what changed in the database."
 readme = "README.md"
 license = "MIT"
