@@ -109,7 +109,7 @@ def main(
         with Session(verifier) as session:
             inbox = {email.id: email for email in session.scalars(select(Email).order_by(Email.id))}
             if given.email is None:
-                print(describe_inbox(inbox.values()))
+                print(describe_inbox(session, inbox.values()))
                 return 0
             if given.email not in inbox:
                 sys.exit(f"There is no email {given.email}. Leave out the number to see them all.")

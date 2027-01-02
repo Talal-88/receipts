@@ -8,8 +8,8 @@ my last five orders." The agent that reads this cannot do anything except fill i
 the agents that act never see the email. Large or doubtful refunds wait for a person. Plain
 code, not a model, checks the database before anything is reported as done.
 
-This is work in progress. On the command line, an email already goes all the way to a receipt, and
-you can approve or decline what waits. Undoing a refund and a dashboard for it all come next.
+This is work in progress. On the command line, an email already goes all the way to a receipt. You
+can approve or decline what waits, and undo a refund. A dashboard for it all comes next.
 
 ## Setup
 
@@ -113,7 +113,8 @@ Receipt, issued 2027-01-02 11:37
 ```
 
 Handle it again and nothing more is paid out. A refund can also be asked for
-[without an email](docs/refunds.md#from-request-to-receipt), which needs no sign-in.
+[without an email](docs/refunds.md#from-request-to-receipt), which needs no sign-in, and be
+[taken back](docs/refunds.md#taking-a-refund-back) for 24 hours.
 
 ## Answer what waits
 

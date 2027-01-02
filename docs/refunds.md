@@ -69,9 +69,22 @@ A refund is never changed or deleted. To take one back, a row in `refund_cancell
 the way a bookkeeper corrects a mistake with a second entry and leaves the first one in the book. A
 cancelled refund does not count any more, neither for the order nor for the customer's 20 OMR.
 
-This is possible for 24 hours. After that the money counts as sent, and cancelling the refund would
-let the same money be paid out a second time. The database enforces this as well, and that a refund
-is cancelled only once.
+To undo task 5, which cancels every refund it made:
+
+```powershell
+uv run python -m receipts.undo 5
+```
+
+The undo is a task of its own, with a plan, the same [check](receipts.md) and a receipt. No agent
+can ask for one. It is possible:
+
+- for 24 hours. After that the money counts as sent, and cancelling the refund would let the same
+  money be paid out a second time.
+- once. An undo cannot be undone, but the refund can be asked for again.
+- for a task that did nothing else. If it did, undoing only the refunds would look as if all of it
+  was undone.
+
+The first two also hold in the database, whatever the code does.
 
 ## Limits
 

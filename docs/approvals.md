@@ -56,5 +56,6 @@ then. Once you have dealt with it yourself, decline the task to take it off the 
 
 ## Once only
 
-A task is answered once. If two answers come at the same moment, one of them counts and the other
-is told so. The database does not say who answered, because there are no user accounts.
+A task is answered once, but a refund that was approved by mistake can be
+[undone](refunds.md#taking-a-refund-back) for 24 hours. If two answers come at the same moment, one
+of them counts and the other is told so. The database does not say who answered, because there are no user accounts.

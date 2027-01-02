@@ -6,7 +6,7 @@ import pytest
 from fake_claude import fails, pays, plans, reads, says
 from sqlalchemy.orm import Session
 
-from receipts import approvals, inbox, refunds
+from receipts import approvals, inbox, refunds, undo
 from receipts.models import Email
 from receipts.tasks import only_run, record_task
 from receipts.verifier import PlannedRow
@@ -160,9 +160,9 @@ def test_lists_the_inbox(run_inbox):
 
     lines = printed.splitlines()
     assert len(lines) == 8
-    assert lines[0] == "  1  New                   noura@example.com: Cracked clock"
-    assert lines[6] == "  7  Refused               yusuf@example.com: Refund approved"
-    assert lines[7] == "  8  Needs a person        omar@example.com: Where is my order?"
+    assert lines[0] == "  1  New                       noura@example.com: Cracked clock"
+    assert lines[6] == "  7  Refused                   yusuf@example.com: Refund approved"
+    assert lines[7] == "  8  Needs a person            omar@example.com: Where is my order?"
 
 
 def test_an_email_cannot_pass_for_our_own_words(shop, run_inbox):
@@ -313,3 +313,43 @@ def test_an_answer_that_makes_no_sense(run_approvals, arguments):
         run_approvals(*arguments)
 
     assert stopped.value.code == 2
+
+
+@pytest.fixture
+def run_undo(shop, database, capsys):
+    def command(*arguments: str) -> tuple[int, str]:
+        code = undo.main(arguments, database)
+        return code, capsys.readouterr().out
+
+    return command
+
+
+def test_an_undo_prints_its_receipt(run, run_undo):
+    run("1042", "mariam@example.com", "Arrived broken")
+
+    code, printed = run_undo("2")
+
+    assert code == 0
+    assert printed.startswith(
+        "Task 3: Undo task 2\nDone\n\n"
+        "What changed\n  insert in refund_cancellations, row 1: refund_id 3\n\n"
+        "Receipt, issued 2"
+    )
+    assert "order 1042: 0.000 OMR of 14.900 OMR" in printed
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        (("99",), "There is no task 99"),
+        (("1",), "Only refunds can be undone, and task 1 changed something else"),
+        ((), 2),  # argparse says what is missing, and exits with 2
+        (("two",), 2),
+        (("99999999999999999999",), 2),
+    ],
+)
+def test_an_undo_that_cannot_be_done(run_undo, arguments, message):
+    with pytest.raises(SystemExit) as stopped:
+        run_undo(*arguments)
+
+    assert stopped.value.code == (message if message == 2 else f"{message}.")

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from receipts.models import AgentStep, ChangeLog, Email, Task
 from receipts.money import omr
+from receipts.tasks import undone_by
 from receipts.text import visible
 
 OUTCOMES = {
@@ -20,13 +21,14 @@ OUTCOMES = {
     "done": "Done",
     "failed": "Failed",
 }
+NEEDS_A_PERSON = "Needs a person"  # waiting without a plan, so there is nothing to approve
 
 
-def describe_inbox(emails: Iterable[Email]) -> str:
-    lines = [
-        f"{email.id:>3}  {outcome(email.task) if email.task else 'New':<20}  {title(email)}"
-        for email in emails
-    ]
+def describe_inbox(session: Session, emails: Iterable[Email]) -> str:
+    lines = []
+    for email in emails:
+        how_far = outcome(session, email.task) if email.task else "New"
+        lines.append(f"{email.id:>3}  {how_far:<24}  {title(email)}")
     return "\n".join(lines) or "The inbox is empty"
 
 
@@ -41,7 +43,7 @@ def describe_waiting(tasks: Iterable[Task]) -> str:
 
 def plan_in_short(task: Task) -> str:
     if not task.plan:
-        return outcome(task)
+        return NEEDS_A_PERSON
     refunds = [row["values"] for row in task.plan]
     total = omr(sum(refund["amount_baisa"] for refund in refunds))
     where = f"order {refunds[0]['order_id']}" if len(refunds) == 1 else f"{len(refunds)} orders"
@@ -65,7 +67,7 @@ def one_line(text: str) -> str:
 def describe_task(session: Session, task: Task) -> str:
     """Say what a task was about, how it ended, what it changed, and what its receipt says."""
     lines = [describe_email(task.email), ""] if task.email else []
-    lines += [f"Task {task.id}: {task.summary}", outcome(task)]
+    lines += [f"Task {task.id}: {task.summary}", outcome(session, task)]
     if task.decided_at:
         answer = "Declined" if task.status == "declined" else "Approved"
         lines.append(f"  {answer} by a person on {to_the_minute(task.decided_at)}")
@@ -92,10 +94,11 @@ def describe_task(session: Session, task: Task) -> str:
     return "\n".join(lines)
 
 
-def outcome(task: Task) -> str:
+def outcome(session: Session, task: Task) -> str:
     if task.status == "waiting" and not task.plan:
-        return "Needs a person"  # there is nothing to approve
-    return OUTCOMES[task.status]
+        return NEEDS_A_PERSON
+    undo = undone_by(session, task.id)
+    return f"{OUTCOMES[task.status]}, undone by task {undo}" if undo else OUTCOMES[task.status]
 
 
 def to_the_minute(moment: datetime) -> str:

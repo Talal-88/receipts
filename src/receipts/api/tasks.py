@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict
 
 from receipts.api.common import Change, DatabaseSession, RowNumber, logged_changes
 from receipts.models import ChangeLog, Task
+from receipts.tasks import undone_by
 from receipts.verifier import Check, PlannedRow
 
 router = APIRouter(prefix="/api/tasks")
@@ -47,6 +48,7 @@ class TaskDetail(BaseModel):
     status: Literal["open", "waiting", "refused", "declined", "done", "failed"]
     created_at: datetime
     decided_at: datetime | None  # when a person approved or declined it
+    undone_by: int | None  # the task that took its refunds back
     email: EmailDetail | None
     agents: list[AgentStepDetail]
     plan: list[PlannedRow]
@@ -66,6 +68,7 @@ def show_task(task_id: RowNumber, session: DatabaseSession) -> TaskDetail:
         status=task.status,
         created_at=task.created_at,
         decided_at=task.decided_at,
+        undone_by=undone_by(session, task_id),
         email=task.email,
         agents=task.steps,
         plan=task.plan,

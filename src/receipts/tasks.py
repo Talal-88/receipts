@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
-from receipts.models import Receipt, Task
+from receipts.models import ChangeLog, Receipt, RefundCancellation, Task
 from receipts.verifier import Check, PlannedRow, check_task
 
 log = logging.getLogger(__name__)
@@ -124,6 +124,24 @@ def close_task(verifier: Engine, task_id: int, problem: str | None = None) -> No
 
 def plan_of(task: Task) -> list[PlannedRow]:
     return [PlannedRow.model_validate(row) for row in task.plan]
+
+
+def undone_by(session: Session, task_id: int) -> int | None:
+    """The task that took back what this one refunded, if there is one. The change log knows."""
+    made = select(ChangeLog.row_id).where(
+        ChangeLog.task_id == task_id,
+        ChangeLog.table_name == "refunds",
+        ChangeLog.operation == "insert",
+    )
+    return session.scalar(
+        select(ChangeLog.task_id)
+        .join(RefundCancellation, RefundCancellation.id == ChangeLog.row_id)
+        .where(
+            ChangeLog.table_name == "refund_cancellations", RefundCancellation.refund_id.in_(made)
+        )
+        .order_by(ChangeLog.id.desc())
+        .limit(1)
+    )
 
 
 def failures(checks: Sequence[Check]) -> list[str]:
