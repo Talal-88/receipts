@@ -2,29 +2,52 @@
 
 import json
 from collections.abc import Iterable
+from datetime import datetime
 from textwrap import wrap
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from receipts.models import AgentStep, ChangeLog, Email, Task
+from receipts.money import omr
+from receipts.tasks import undone_by
 from receipts.text import visible
 
 OUTCOMES = {
     "open": "Not finished",
     "waiting": "Waiting for approval",
     "refused": "Refused",
+    "declined": "Declined",
     "done": "Done",
     "failed": "Failed",
 }
+NEEDS_A_PERSON = "Needs a person"  # waiting without a plan, so there is nothing to approve
 
 
-def describe_inbox(emails: Iterable[Email]) -> str:
-    lines = [
-        f"{email.id:>3}  {outcome(email.task) if email.task else 'New':<20}  {title(email)}"
-        for email in emails
-    ]
+def describe_inbox(session: Session, emails: Iterable[Email]) -> str:
+    lines = []
+    for email in emails:
+        how_far = outcome(session, email.task) if email.task else "New"
+        lines.append(f"{email.id:>3}  {how_far:<24}  {title(email)}")
     return "\n".join(lines) or "The inbox is empty"
+
+
+def describe_waiting(tasks: Iterable[Task]) -> str:
+    lines = [
+        f"{task.id:>3}  {plan_in_short(task):<33}  "
+        f"{title(task.email) if task.email else task.summary}"
+        for task in tasks
+    ]
+    return "\n".join(lines) or "Nothing is waiting for a person"
+
+
+def plan_in_short(task: Task) -> str:
+    if not task.plan:
+        return NEEDS_A_PERSON
+    refunds = [row["values"] for row in task.plan]
+    total = omr(sum(refund["amount_baisa"] for refund in refunds))
+    where = f"order {refunds[0]['order_id']}" if len(refunds) == 1 else f"{len(refunds)} orders"
+    return f"Refund {total} on {where}"
 
 
 def describe_email(email: Email) -> str:
@@ -42,8 +65,12 @@ def one_line(text: str) -> str:
 
 
 def describe_task(session: Session, task: Task) -> str:
-    """Say how a task ended, what the change log has for it, and what its receipt says."""
-    lines = [f"Task {task.id}: {task.summary}", outcome(task)]
+    """Say what a task was about, how it ended, what it changed, and what its receipt says."""
+    lines = [describe_email(task.email), ""] if task.email else []
+    lines += [f"Task {task.id}: {task.summary}", outcome(session, task)]
+    if task.decided_at:
+        answer = "Declined" if task.status == "declined" else "Approved"
+        lines.append(f"  {answer} by a person on {to_the_minute(task.decided_at)}")
     lines += [f"  {note}" for note in task.notes]
     if task.status == "waiting" and task.plan:
         lines += ["", "What is planned"]
@@ -62,15 +89,20 @@ def describe_task(session: Session, task: Task) -> str:
             for entry in entries
         ]
     if task.receipt:
-        lines += ["", f"Receipt, issued {task.receipt.issued_at.astimezone():%Y-%m-%d %H:%M}"]
+        lines += ["", f"Receipt, issued {to_the_minute(task.receipt.issued_at)}"]
         lines += [f"  [x] {check['name']}: {check['detail']}" for check in task.receipt.checks]
     return "\n".join(lines)
 
 
-def outcome(task: Task) -> str:
+def outcome(session: Session, task: Task) -> str:
     if task.status == "waiting" and not task.plan:
-        return "Needs a person"  # there is nothing to approve
-    return OUTCOMES[task.status]
+        return NEEDS_A_PERSON
+    undo = undone_by(session, task.id)
+    return f"{OUTCOMES[task.status]}, undone by task {undo}" if undo else OUTCOMES[task.status]
+
+
+def to_the_minute(moment: datetime) -> str:
+    return f"{moment.astimezone():%Y-%m-%d %H:%M}"
 
 
 def describe_step(step: AgentStep) -> list[str]:

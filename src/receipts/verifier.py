@@ -20,7 +20,7 @@ class PlannedRow(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    table: Literal["refunds"]
+    table: Literal["refunds", "refund_cancellations"]
     values: dict[str, int | str]  # what these columns must hold
 
 
@@ -108,11 +108,21 @@ def row_is_as_logged(session: Session, entry: ChangeLog) -> bool:
 
 
 def refund_totals(session: Session, entries: Sequence[ChangeLog]) -> dict[int, tuple[int, int]]:
-    """Refunded and paid, in total, for each order this task gave money back on."""
-    orders = {e.new_row["order_id"] for e in entries if e.table_name == "refunds" and e.new_row}
+    """Refunded and paid, in total, for each order with a refund this task made or cancelled."""
+    added = [(entry.table_name, entry.new_row) for entry in entries if entry.new_row]
+    orders = {row["order_id"] for table, row in added if table == "refunds"}
+    cancelled = [row["refund_id"] for table, row in added if table == "refund_cancellations"]
+    orders.update(session.scalars(select(Refund.order_id).where(Refund.id.in_(cancelled))))
 
-    def total(model, order_id: int) -> int:
+    def total(model, *conditions) -> int:
         amounts = select(func.coalesce(func.sum(model.amount_baisa), 0))
-        return int(session.scalar(amounts.where(model.order_id == order_id)))
+        return int(session.scalar(amounts.where(*conditions)))
 
-    return {order: (total(Refund, order), total(Payment, order)) for order in sorted(orders)}
+    still_stands = ~Refund.cancellation.has()
+    return {
+        order: (
+            total(Refund, still_stands, Refund.order_id == order),
+            total(Payment, Payment.order_id == order),
+        )
+        for order in sorted(orders)
+    }

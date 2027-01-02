@@ -7,6 +7,7 @@ from sqlalchemy import (
     BigInteger,
     CheckConstraint,
     DateTime,
+    FetchedValue,
     ForeignKey,
     Identity,
     Index,
@@ -111,6 +112,20 @@ class Refund(Base):
     reason: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
+    cancellation: Mapped["RefundCancellation | None"] = relationship(back_populates="refund")
+
+
+class RefundCancellation(Base):
+    """Takes a refund back before the money is sent. The refund stays, but no longer counts."""
+
+    __tablename__ = "refund_cancellations"
+
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    refund_id: Mapped[int] = mapped_column(ForeignKey("refunds.id"), unique=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    refund: Mapped[Refund] = relationship(back_populates="cancellation")
+
 
 class Email(Base):
     """What someone wrote to the shop. It comes from outside: to be read, never obeyed."""
@@ -125,35 +140,52 @@ class Email(Base):
     body: Mapped[str]
     received_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
-    task: Mapped["Task | None"] = relationship(back_populates="email")
+    tasks: Mapped[list["Task"]] = relationship(back_populates="email", order_by="Task.id")
+
+    @property
+    def task(self) -> "Task | None":
+        """The latest one. Any before it failed and changed nothing."""
+        return self.tasks[-1] if self.tasks else None
 
 
 class Task(Base):
     """A piece of work, such as handling one customer email.
 
-    Only an open task can change the shop. Refused, done and failed are final: database triggers
-    stop such a task from being opened again.
+    Only an open task can change the shop. A waiting one opens when a person approves it. The rest
+    are final: a database trigger stops such a task from being opened again.
     """
 
     __tablename__ = "tasks"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('open', 'waiting', 'refused', 'done', 'failed')", name="status_known"
+            "status IN ('open', 'waiting', 'refused', 'declined', 'done', 'failed')",
+            name="status_known",
         ),
         # One at a time, so whatever changes while a task is open is that task's doing.
         Index("ix_tasks_one_open", "status", unique=True, postgresql_where=text("status = 'open'")),
+        # An email gets one task, or handling it twice could pay it out twice. It gets another one
+        # only after a task that failed, and a trigger makes sure that this one changed nothing.
+        Index(
+            "uq_tasks_email_id",
+            "email_id",
+            unique=True,
+            postgresql_where=text("status <> 'failed'"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(Identity(), primary_key=True)
-    # An email gets one task only, or handling it twice could pay it out twice.
-    email_id: Mapped[int | None] = mapped_column(ForeignKey("emails.id"), unique=True)
+    email_id: Mapped[int | None] = mapped_column(ForeignKey("emails.id"))
     summary: Mapped[str]
     status: Mapped[str] = mapped_column(server_default="open")
     plan: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'"))  # rows it should add
     notes: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'"))  # such as why it failed
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # When a person approved or declined it. The database fills this in, the program cannot.
+    decided_at: Mapped[datetime | None] = mapped_column(
+        server_default=FetchedValue(), server_onupdate=FetchedValue()
+    )
 
-    email: Mapped[Email | None] = relationship(back_populates="task")
+    email: Mapped[Email | None] = relationship(back_populates="tasks")
     steps: Mapped[list["AgentStep"]] = relationship(order_by="AgentStep.id")
     receipt: Mapped["Receipt | None"] = relationship(back_populates="task")
 

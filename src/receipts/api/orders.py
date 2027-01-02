@@ -5,10 +5,10 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import ColumnElement, and_, or_
+from sqlalchemy import ColumnElement, and_, or_, select
 
 from receipts.api.common import Change, DatabaseSession, RowNumber, logged_changes
-from receipts.models import ChangeLog, Order
+from receipts.models import ChangeLog, Order, Refund, RefundCancellation
 
 router = APIRouter(prefix="/api/orders")
 
@@ -35,8 +35,10 @@ class OrderDetail(BaseModel):
 def about_order(order_id: int) -> ColumnElement[bool]:
     """Matches logged changes to the order's own row and to its items, payments and refunds."""
     its_rows = {"order_id": order_id}
+    cancellations = select(RefundCancellation.id).join(Refund).where(Refund.order_id == order_id)
     return or_(
         and_(ChangeLog.table_name == "orders", ChangeLog.row_id == order_id),
+        and_(ChangeLog.table_name == "refund_cancellations", ChangeLog.row_id.in_(cancellations)),
         and_(
             ChangeLog.table_name.in_(["order_items", "payments", "refunds"]),
             or_(ChangeLog.new_row.contains(its_rows), ChangeLog.old_row.contains(its_rows)),
@@ -65,6 +67,6 @@ def show_order(order_id: RowNumber, session: DatabaseSession) -> OrderDetail:
         items=items,
         total_baisa=sum(item.quantity * item.unit_price_baisa for item in items),
         paid_baisa=sum(payment.amount_baisa for payment in order.payments),
-        refunded_baisa=sum(refund.amount_baisa for refund in order.refunds),
+        refunded_baisa=sum(r.amount_baisa for r in order.refunds if r.cancellation is None),
         history=logged_changes(session, about_order(order.id)),
     )

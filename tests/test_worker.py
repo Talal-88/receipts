@@ -4,6 +4,7 @@ Each of them runs as a real task on the sample shop. What counts is what is in t
 """
 
 import json
+from datetime import UTC, datetime
 
 import pytest
 from fake_claude import fails, reply, says, uses
@@ -29,6 +30,7 @@ def run(shop, verifier_engine, app_engine, claude, fake):
             order_id=1042,
             customer_email="mariam@example.com",
             reason="Arrived broken",
+            asked_at=datetime.now(UTC),
             amount_baisa=9_900,
         )
     ]

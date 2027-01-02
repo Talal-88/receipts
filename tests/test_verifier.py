@@ -114,6 +114,16 @@ def test_changes_the_log_did_not_see_are_caught_in_the_tables(checks_after, behi
     assert set(checks_after(does_the_job, afterwards=behind_the_log)) == failed
 
 
+def test_an_earlier_refund_that_was_cancelled_does_not_count(checks_after):
+    earlier = (
+        "WITH refund AS (INSERT INTO refunds (order_id, amount_baisa, reason) "
+        "VALUES (1042, 14900, 'Mistake') RETURNING id) "
+        "INSERT INTO refund_cancellations (refund_id) SELECT id FROM refund"
+    )
+
+    assert checks_after(does_the_job, afterwards=earlier) == {}
+
+
 def test_work_that_was_rolled_back_does_not_count(shop, app_engine, task_id):
     with Session(app_engine) as session:
         use_task(session, task_id)

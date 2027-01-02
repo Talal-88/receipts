@@ -16,6 +16,9 @@ planned. Then it gets a receipt, which lists the checks it passed.
    the status "done" are written together. If not, the task is "failed", with the reasons in its
    notes.
 
+A task that was [waiting for a person](approvals.md) goes the same way once it is approved. Instead
+of step 2 it is opened, with the plan that it has had from the start.
+
 After a crash the task is still open, and nobody knows how far it got. It is checked before another
 task can start.
 
@@ -47,7 +50,7 @@ Not whoever did the work. The database has a login for each side:
 
 | | Work (`receipts_app`) | Check (`receipts_verifier`) |
 |---|---|---|
-| Add a refund, change an order's status or a product's stock | yes | no |
+| Add or cancel a refund, change an order's status or a product's stock | yes | no |
 | Open a task, set its status and notes | no | yes |
 | Write down what an agent did | no | yes |
 | Issue a receipt | no | yes |
@@ -58,8 +61,8 @@ Not whoever did the work. The database has a login for each side:
 - The check compares with the plan, so a wrong plan that is carried out exactly still passes. For
   an email the plan comes from a model. That is why plain code works out the answer as well, and
   only lets a plan through [if both agree](agents.md#checking-the-plan).
-- Work that was already saved and then fails the second check is not undone yet. A person has to
-  look at it.
+- Work that was already saved and then fails the second check stays in the shop until a person looks
+  at it. If it was only refunds, they can be [undone](refunds.md#taking-a-refund-back).
 - One program holds both logins. Keeping them apart guards against mistakes and misbehaving tools,
   not against someone who can read `.env`.
 - Loading the sample shop is a task too, but it is marked done without a check or a receipt.

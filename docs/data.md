@@ -10,6 +10,7 @@ A made-up online shop, kept small so that every change is easy to follow.
 | `order_items` | What was ordered, at the price on that day |
 | `payments` | Money in |
 | `refunds` | Money back, with a reason |
+| `refund_cancellations` | Refunds that were [taken back](refunds.md#taking-a-refund-back) |
 
 ## Money
 
@@ -19,7 +20,7 @@ keep the unit visible.
 
 ## The change log
 
-Database triggers write a row to `change_log` for every insert, update and delete on the six
+Database triggers write a row to `change_log` for every insert, update and delete on the seven
 tables above: which table and row, the kind of change, and the whole row before and after. The
 application does not write the log, so a change is recorded however it was made, including plain
 SQL. A change that is rolled back leaves no entry.
@@ -29,10 +30,20 @@ inside its transaction, and the database refuses to change a shop table without 
 lasts only until that transaction ends, so a reused connection cannot carry a task into later
 work.
 
-A task is open, waiting for a person, refused, done or failed. Only an open task can change the
-shop, and only one task is open at a time, so the entries with its number are everything that
-changed meanwhile. Refused, done and failed are final: such a task cannot be opened again or
-change anything more. Closing a task waits for any change it is still making.
+Only an open task can change the shop, and only one task is open at a time, so the entries with
+its number are everything that changed meanwhile. Closing a task waits for any change it is still
+making. The database lets a task go these ways and no other:
+
+| From | To | When |
+|---|---|---|
+| waiting | open | a person approved its plan |
+| waiting | declined | a person said no |
+| open | done | every [check](receipts.md) passed |
+| open | failed | a check did not pass |
+
+So refused, declined, done and failed are final. The database also writes down when a person
+answered (`decided_at`). None of the program's logins can set or change that time. There are no user
+accounts, so nobody can tell who it was.
 
 ## The inbox
 
@@ -40,8 +51,9 @@ change anything more. Closing a task waits for any change it is still making.
 arrived. It comes from outside, so it is not one of the shop's records and not in the change log.
 Neither limited login can add, change or delete an email.
 
-A task can say which email it is about. The database allows one task per email, so handling the
-same email twice cannot pay it out twice. What the [agents](agents.md) made of it is in
+A task can say which email it is about. The database allows one task per email, and another one only
+after a task that failed and changed nothing. So handling the same email twice cannot pay it out
+twice. What the [agents](agents.md) made of it is in
 `agent_steps`, one row for each agent.
 
 ## Seeing what happened
@@ -52,19 +64,19 @@ not orders, so they are not listed here.
 
 ## Who can change what
 
-The API logs in as `receipts_app`, which does not own the tables. It can read everything, add
-refunds, and update an order's status and a product's stock. It cannot delete rows, cannot write
-to `change_log` and cannot switch the triggers off: the triggers write the log with the owner's
-rights. For the same reason it may not attach that trigger function to a table or create temporary
-tables, which would let it log a change that never happened.
+Whoever does the work logs in as `receipts_app`, which does not own the tables. It can read
+everything, add refunds and cancel them, and update an order's status and a product's stock. It
+cannot delete rows, cannot write to `change_log` and cannot switch the triggers off: the triggers
+write the log with the owner's rights. For the same reason it may not attach that trigger function
+to a table or create temporary tables, which would let it log a change that never happened.
 
 This guards against mistakes and misbehaving code, not against whoever runs the database. The
 owner login, used by migrations and the sample data, can still edit the log, or empty a table
 with `TRUNCATE`, which the triggers do not see.
 
 Tasks, `agent_steps` and [receipts](receipts.md) belong to another login, `receipts_verifier`,
-which cannot change the shop. Only one task is open at a time and the API's login cannot open
-one, so it cannot book a change on the wrong task.
+which cannot change the shop. Only one task is open at a time and `receipts_app` cannot open one,
+so it cannot book a change on the wrong task.
 
 ## Sample data
 

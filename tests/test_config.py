@@ -1,6 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
+from receipts.__main__ import main
 from receipts.config import Settings
 
 
@@ -10,10 +11,15 @@ def test_settings_are_read_from_the_environment(monkeypatch):
     assert Settings(_env_file=None).port == 9000
 
 
-def test_api_is_only_reachable_from_this_machine_by_default(monkeypatch):
-    monkeypatch.delenv("RECEIPTS_HOST", raising=False)
+def test_the_api_cannot_be_opened_to_other_computers(monkeypatch):
+    given = {}
+    monkeypatch.setattr("uvicorn.run", lambda *_, **options: given.update(options))
+    for name in ("RECEIPTS_HOST", "UVICORN_HOST", "HOST"):
+        monkeypatch.setenv(name, "0.0.0.0")
 
-    assert Settings(_env_file=None).host == "127.0.0.1"
+    main()
+
+    assert given["host"] == "127.0.0.1"
 
 
 def test_database_passwords_are_passed_through_but_never_shown(monkeypatch):

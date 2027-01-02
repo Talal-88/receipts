@@ -3,6 +3,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from receipts.models import Customer, Email, Order, Payment, Product, Refund, Task
+from receipts.tasks import use_task
 
 
 def save(in_task, row):
@@ -44,17 +45,47 @@ def test_an_order_cannot_have_a_made_up_status(in_task, order_id):
         save(in_task, Order(customer_id=1, status="lost"))
 
 
-def test_an_email_is_handled_once(shop):
-    """Otherwise handling it again would pay it out again."""
-    with Session(shop) as session, session.begin():
-        session.add(Task(summary="Handle email 1", email_id=1, status="done"))
+@pytest.fixture
+def handle(shop):
+    """Give email 1 a task that ended this way, with or without a refund."""
 
-    with (
-        pytest.raises(IntegrityError, match="uq_tasks_email_id"),
-        Session(shop) as session,
-        session.begin(),
-    ):
-        session.add(Task(summary="Handle email 1 again", email_id=1, status="waiting"))
+    def add(status: str, refunds: bool = False) -> None:
+        with Session(shop) as session, session.begin():
+            task = Task(summary="Handle email 1", email_id=1, status="open" if refunds else status)
+            session.add(task)
+            session.flush()
+            if refunds:
+                use_task(session, task.id)
+                session.add(Refund(order_id=1036, amount_baisa=7_300, reason="Cracked"))
+                session.flush()
+                task.status = status
+
+    return add
+
+
+@pytest.mark.parametrize("status", ["open", "waiting", "refused", "declined", "done"])
+def test_an_email_is_handled_once(handle, status):
+    """Otherwise handling it again would pay it out again."""
+    handle(status)
+
+    with pytest.raises(IntegrityError, match="uq_tasks_email_id"):
+        handle("waiting")
+
+
+def test_an_email_gets_another_task_after_one_that_failed(handle):
+    handle("failed")
+    handle("failed")
+    handle("done")
+
+    with pytest.raises(IntegrityError, match="uq_tasks_email_id"):
+        handle("waiting")
+
+
+def test_an_email_gets_no_other_task_after_one_that_changed_the_shop(handle):
+    handle("failed", refunds=True)
+
+    with pytest.raises(IntegrityError, match="an earlier task for email 1 has changed the shop"):
+        handle("waiting")
 
 
 def test_a_sender_is_no_longer_than_an_address_can_be(engine):

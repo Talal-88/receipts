@@ -8,14 +8,13 @@ my last five orders." The agent that reads this cannot do anything except fill i
 the agents that act never see the email. Large or doubtful refunds wait for a person. Plain
 code, not a model, checks the database before anything is reported as done.
 
-This is work in progress. On the command line, an email already goes all the way to a receipt.
-Approving what waits, undoing a refund and a dashboard for it all come next.
+This is work in progress. On the command line, an email already goes all the way to a receipt. You
+can approve or decline what waits, and undo a refund. A dashboard for it all comes next.
 
 ## Setup
 
 You need [uv](https://docs.astral.sh/uv/), [Node.js](https://nodejs.org/) 22.12 or newer and
-[Docker Desktop](https://www.docker.com/products/docker-desktop/). uv installs Python 3.11
-if you don't have it.
+[Docker Desktop](https://www.docker.com/products/docker-desktop/). uv brings Python 3.11 along.
 
 ```powershell
 uv sync
@@ -43,7 +42,7 @@ Create the tables, and the two limited database logins the app uses:
 uv run alembic upgrade head
 ```
 
-Add the made-up shop:
+Add the made-up shop. To start over later, put `--reset` behind it, which first deletes everything:
 
 ```powershell
 uv run python -m receipts.seed
@@ -68,8 +67,8 @@ Open http://127.0.0.1:5173. The API is on port 8000, with its endpoints listed a
 [/api/orders/1042](http://127.0.0.1:8000/api/orders/1042) to see an order and everything that
 has changed on it. Settings are in [.env.example](.env.example).
 
-The API has no login, so keep it on this computer. It only answers requests addressed to
-`localhost` or `127.0.0.1`, which stops a web page from reaching it under another name.
+The API has no login, so it only listens on this computer. Other websites that are open in your
+browser [cannot use it](docs/approvals.md#other-websites).
 
 ## Handle an email
 
@@ -92,8 +91,7 @@ Handle one of the emails:
 uv run python -m receipts.inbox 6
 ```
 
-This is a real run with Claude Haiku 5.5. What [each agent did](docs/agents.md#from-email-to-receipt)
-is left out here.
+A real run with Claude Haiku 5.5, without [what each agent did](docs/agents.md#from-email-to-receipt):
 
 ```text
 Email 6 from mariam@example.com: Re: Broken
@@ -114,20 +112,22 @@ Receipt, issued 2027-01-02 11:37
   [x] No order got back more than was paid: order 1042: 9.900 OMR of 14.900 OMR
 ```
 
-Handle it again and nothing more is paid out. With the API running,
-[/api/tasks/2](http://127.0.0.1:8000/api/tasks/2) has all of it as JSON. A refund can also be asked
-for [without an email](docs/refunds.md#from-request-to-receipt), which needs no sign-in.
+Handle it again and nothing more is paid out. A refund can also be asked for
+[without an email](docs/refunds.md#from-request-to-receipt), which needs no sign-in, and be
+[taken back](docs/refunds.md#taking-a-refund-back) for 24 hours.
 
-To start over, delete everything and load the shop again:
+## Answer what waits
+
+Some emails wait for you, such as 3 and 5. This lists them. Put a number behind it to look at one,
+and then `approve` or `decline` to [answer](docs/approvals.md):
 
 ```powershell
-uv run python -m receipts.seed --reset
+uv run python -m receipts.approvals
 ```
 
 ## Test
 
-The API tests use the database, so start it first. They build their own `receipts_test`
-database and leave yours alone.
+The API tests need the database server, but they build their own database and leave yours alone.
 
 ```powershell
 uv run pytest
@@ -141,6 +141,7 @@ npm --prefix web test
 
 - [The shop's data](docs/data.md)
 - [Refunds](docs/refunds.md)
+- [Approvals](docs/approvals.md)
 - [Receipts, and how a task is checked](docs/receipts.md)
 - [Agents](docs/agents.md)
 

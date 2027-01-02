@@ -5,7 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
 # Database logins with few rights, created by migrations.
-APP_ROLE = "receipts_app"  # the API, and whoever does the work
+APP_ROLE = "receipts_app"  # does the work, and reads for the API
 VERIFIER_ROLE = "receipts_verifier"  # opens tasks, checks them and issues receipts
 
 
@@ -14,7 +14,6 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix="RECEIPTS_", env_file=".env", extra="ignore")
 
-    host: str = "127.0.0.1"
     port: int = 8000
     log_level: Literal["debug", "info", "warning", "error"] = "info"
 
@@ -32,7 +31,7 @@ class Settings(BaseSettings):
 
     @property
     def database_url(self) -> URL:
-        """For the API and the work: a login that cannot edit the change log or close a task."""
+        """For reading and for the work: it cannot edit the change log or close a task."""
         return self._url(APP_ROLE, self.db_app_password)
 
     @property

@@ -79,24 +79,28 @@ class Judgement:
     reasons: tuple[str, ...] = ()
 
 
-def find_orders(session: Session, sender: str, form: EmailForm, now: datetime) -> Search:
+def find_orders(session: Session, sender: str, form: EmailForm, asked_at: datetime) -> Search:
     """The orders the email names, or else the sender's newest order that fits."""
     named = list(dict.fromkeys(form.order_numbers))
     # One amount for several orders says nothing about any one of them.
     amount = None if len(named) > 1 else form.amount_baisa
     allowed, refused = [], []
-    for number in named or recent_orders(session, sender, now):
-        facts = order_facts(session, number, now)
+    for number in named or recent_orders(session, sender, asked_at):
+        facts = order_facts(session, number)
         request = RefundRequest(
-            order_id=number, customer_email=sender, reason=form.problem, amount_baisa=amount
+            order_id=number,
+            customer_email=sender,
+            reason=form.problem,
+            asked_at=asked_at,
+            amount_baisa=amount,
         )
-        decision = decide(request, facts, now)
+        decision = decide(request, facts)
         if decision.verdict is Verdict.REFUSE:
             refused += decision.reasons
         else:
             allowed.append(Candidate(number, facts, items_of(session, number)))
     if not allowed:
-        nothing = f"This customer has ordered nothing in the last {REFUND_WINDOW.days} days"
+        nothing = f"This customer ordered nothing in the {REFUND_WINDOW.days} days before the email"
         return Search(refused=tuple(refused or [nothing]))
 
     wanted = wanted_items(form)
@@ -125,14 +129,14 @@ def find_orders(session: Session, sender: str, form: EmailForm, now: datetime) -
     )
 
 
-def recent_orders(session: Session, sender: str, now: datetime) -> list[int]:
-    """The sender's orders that are not too old for a refund, the newest first."""
+def recent_orders(session: Session, sender: str, asked_at: datetime) -> list[int]:
+    """What the sender had ordered by then and is not too old for a refund, the newest first."""
     rows = session.execute(
         select(Order.id, Customer.email)
         .join(Customer)
         .where(
             or_(Customer.email == sender, func.lower(Customer.email) == sender.strip().lower()),
-            Order.placed_at >= now - REFUND_WINDOW,
+            Order.placed_at.between(asked_at - REFUND_WINDOW, asked_at),
         )
         .order_by(Order.placed_at.desc(), Order.id.desc())
     )
@@ -159,7 +163,7 @@ def wanted_items(form: EmailForm) -> dict[str, int | None]:
 
 
 def check_plan(
-    plan: RefundPlan, search: Search, form: EmailForm, sender: str, now: datetime
+    plan: RefundPlan, search: Search, form: EmailForm, sender: str, asked_at: datetime
 ) -> Judgement:
     """Work out what the plan should be and compare. Only a plan without any doubt is allowed."""
     orders = {order.order_id: order for order in search.orders}
@@ -188,9 +192,10 @@ def check_plan(
             order_id=order.order_id,
             customer_email=sender,
             reason=form.problem,
+            asked_at=asked_at,
             amount_baisa=refund.amount_baisa,
         )
-        decision = decide(request, order.facts, now)
+        decision = decide(request, order.facts)
         (wrong if decision.verdict is Verdict.REFUSE else doubts).extend(decision.reasons)
         requests.append(request)
     if wrong:

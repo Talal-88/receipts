@@ -9,7 +9,7 @@ from fake_claude import filled_in
 from receipts.plans import Candidate, Item, PlannedRefund, RefundPlan, Search, check_plan
 from receipts.rules import OrderFacts, Verdict
 
-NOW = datetime(2027, 1, 20, 9, tzinfo=UTC)
+NOW = datetime(2026, 1, 20, 9, tzinfo=UTC)  # long ago, so a look at today's date would show
 KETTLE, MUG = "KTL-01", "MUG-01"
 
 # Order 1042 as it is in the sample shop.
@@ -22,6 +22,7 @@ ORDER = Candidate(
         paid_baisa=14_900,
         refunded_baisa=0,
         customer_refunded_baisa=0,
+        turned_down=False,
     ),
     (Item(KETTLE, "Electric kettle", 1, 9_900), Item(MUG, "Ceramic mug", 2, 2_500)),
 )

@@ -1,6 +1,7 @@
 """A task that is over stays over, so what was checked about it stays true."""
 
 from concurrent.futures import ThreadPoolExecutor
+from itertools import permutations
 
 import pytest
 from sqlalchemy import select, text
@@ -11,10 +12,7 @@ from receipts.models import ChangeLog, Refund, Task
 from receipts.tasks import TaskRunning, WorkStopped, close_task, record_task, run_task, use_task
 from receipts.verifier import PlannedRow
 
-
-def set_status(engine, task_id: int, status: str) -> None:
-    with Session(engine) as session, session.begin():
-        session.get_one(Task, task_id).status = status
+STATUSES = ["open", "waiting", "refused", "declined", "done", "failed"]
 
 
 def refund_under(app_engine, task_id: int) -> None:
@@ -23,12 +21,13 @@ def refund_under(app_engine, task_id: int) -> None:
         session.add(Refund(order_id=1042, amount_baisa=14_900, reason="Broken"))
 
 
-@pytest.mark.parametrize("status", ["waiting", "refused", "done", "failed"])
-def test_only_an_open_task_can_change_the_shop(shop, app_engine, task_id, status):
-    set_status(shop, task_id, status)
+@pytest.mark.parametrize("status", STATUSES[1:])
+def test_only_an_open_task_can_change_the_shop(shop, app_engine, status):
+    with Session(shop) as session, session.begin():
+        session.add(Task(summary="Test task", status=status))
 
     with pytest.raises(DBAPIError, match=f"cannot change refunds for task 2, which is {status}"):
-        refund_under(app_engine, task_id)
+        refund_under(app_engine, 2)
 
 
 def test_a_change_cannot_be_booked_on_a_task_that_does_not_exist(shop, app_engine):
@@ -36,20 +35,48 @@ def test_a_change_cannot_be_booked_on_a_task_that_does_not_exist(shop, app_engin
         refund_under(app_engine, 99)
 
 
-@pytest.mark.parametrize("status", ["refused", "done", "failed"])
-def test_a_task_that_is_over_cannot_be_opened_again(engine, task_id, status):
-    set_status(engine, task_id, status)
+def change_status(engine, old: str, new: str, plan: list) -> Task:
+    """Try it without saving anything."""
+    with Session(engine, expire_on_commit=False) as session:
+        task = Task(summary="Test task", status=old, plan=plan)
+        session.add(task)
+        session.flush()
+        task.status = new
+        session.flush()
+        session.refresh(task)
+        return task
 
-    with pytest.raises(IntegrityError, match=f"task 1 is already {status}"):
-        set_status(engine, task_id, "open")
+
+def test_a_task_can_only_go_these_ways(engine):
+    possible = set()
+    for old, new in permutations(STATUSES, 2):
+        try:
+            change_status(engine, old, new, plan=["something"])
+        except IntegrityError as error:
+            assert f"is {old}, so it cannot become {new}" in str(error)
+        else:
+            possible.add((old, new))
+
+    assert possible == {
+        ("waiting", "open"),  # a person said yes
+        ("waiting", "declined"),  # a person said no
+        ("open", "done"),
+        ("open", "failed"),
+    }
 
 
-def test_a_waiting_task_can_be_opened_once_it_is_approved(engine, task_id):
-    set_status(engine, task_id, "waiting")
-    set_status(engine, task_id, "open")
+def test_a_task_without_a_plan_cannot_be_approved(engine):
+    with pytest.raises(IntegrityError, match="has no plan to approve"):
+        change_status(engine, "waiting", "open", plan=[])
 
-    with Session(engine) as session:
-        assert session.get_one(Task, task_id).status == "open"
+    assert change_status(engine, "waiting", "declined", plan=[]).status == "declined"
+
+
+def test_the_database_writes_down_when_a_person_answered(engine):
+    for answer in ["open", "declined"]:
+        assert change_status(engine, "waiting", answer, plan=["something"]).decided_at is not None
+
+    assert change_status(engine, "open", "done", plan=["something"]).decided_at is None
 
 
 def test_only_one_task_is_open_at_a_time(engine, task_id):

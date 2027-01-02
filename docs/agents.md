@@ -71,8 +71,9 @@ The subject and the text of an email go to Anthropic's API. The sender's address
 Plain code (`src/receipts/plans.py`) first finds the orders the email can be about:
 
 - The orders it names. An email about more than one order always waits for approval.
-- If it names none, the sender's order that fits the products and the amount. If several fit, the
-  newest is suggested, and that waits for approval as well.
+- If it names none, the sender's order that fits the products and the amount, and that was placed
+  before the email arrived. If several fit, the newest is suggested, and that waits for approval as
+  well.
 - Orders that the [refund rules](refunds.md) refuse are left out. If nothing remains, the email is
   refused with the reasons, and no plan is made.
 
@@ -168,9 +169,16 @@ with more attacks, is still to come.
 - **The answer cannot be used:** Claude declined, was cut off, or did not keep to the form it was
   given. Half an answer is never acted on, and a person has to look at the email.
 
-If Claude cannot be asked and there is no plan yet, nothing is written down and the email can be
-tried again. If the work has already begun, it is undone and the task fails. A failed email is not
-tried again, but a person can still [ask for the refund](refunds.md#from-request-to-receipt).
+If Claude cannot be asked and there is no plan yet, nothing is written down, and the email can simply
+be handled again. If the work has already begun, it is undone and the task fails. Then the email is
+tried again only if you ask for it:
+
+```powershell
+uv run python -m receipts.inbox 6 --again
+```
+
+This works after any task that failed and changed nothing, for example because the worker left the
+plan or the program crashed. An email that something was paid out for is never tried again.
 
 The tests run the real SDK against a stand-in for the API (`tests/fake_claude.py`) that gives
 scripted answers and keeps every request. They need no key and cost nothing.

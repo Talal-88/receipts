@@ -1,16 +1,22 @@
-"""Reading a task: what it is about, what the agents did, what it changed, and its receipt."""
+"""Reading a task, answering one that waits for a person, and undoing one."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
-from receipts.api.common import Change, DatabaseSession, RowNumber, logged_changes
+from receipts.api.common import BothLogins, Change, DatabaseSession, RowNumber, logged_changes
+from receipts.approvals import approve, decline
 from receipts.models import ChangeLog, Task
+from receipts.tasks import undone_by
+from receipts.undo import undo_task
 from receipts.verifier import Check, PlannedRow
 
-router = APIRouter(prefix="/api/tasks")
+router = APIRouter(prefix="/api/tasks", responses={404: {"description": "No such task"}})
+NOT_POSSIBLE = {409: {"description": "Not possible for this task, or not now. It says why."}}
 
 
 class EmailDetail(BaseModel):
@@ -44,8 +50,10 @@ class ReceiptDetail(BaseModel):
 class TaskDetail(BaseModel):
     id: int
     summary: str
-    status: Literal["open", "waiting", "refused", "done", "failed"]
+    status: Literal["open", "waiting", "refused", "declined", "done", "failed"]
     created_at: datetime
+    decided_at: datetime | None  # when a person approved or declined it
+    undone_by: int | None  # the task that took its refunds back
     email: EmailDetail | None
     agents: list[AgentStepDetail]
     plan: list[PlannedRow]
@@ -54,16 +62,50 @@ class TaskDetail(BaseModel):
     changes: list[Change]
 
 
-@router.get("/{task_id}", responses={404: {"description": "No such task"}})
-def show_task(task_id: RowNumber, session: DatabaseSession) -> TaskDetail:
-    task = session.get(Task, task_id)
-    if task is None:
+def known_task(task_id: RowNumber, session: DatabaseSession) -> int:
+    if session.scalar(select(Task.id).where(Task.id == task_id)) is None:
         raise HTTPException(status_code=404, detail=f"There is no task {task_id}")
+    return task_id
+
+
+KnownTask = Annotated[int, Depends(known_task)]
+
+
+@router.get("/{task_id}")
+def show_task(task_id: KnownTask, session: DatabaseSession) -> TaskDetail:
+    return in_detail(session, task_id)
+
+
+@router.post("/{task_id}/approve", responses=NOT_POSSIBLE)
+def approve_task(task_id: KnownTask, logins: BothLogins, session: DatabaseSession) -> TaskDetail:
+    """Say yes to a waiting task. Its plan is carried out at once, which can still fail."""
+    approve(*logins, task_id)
+    return in_detail(session, task_id)
+
+
+@router.post("/{task_id}/decline", responses=NOT_POSSIBLE)
+def decline_task(task_id: KnownTask, logins: BothLogins, session: DatabaseSession) -> TaskDetail:
+    """Say no to a waiting task. Nothing is changed."""
+    verifier, _ = logins
+    decline(verifier, task_id)
+    return in_detail(session, task_id)
+
+
+@router.post("/{task_id}/undo", status_code=201, responses=NOT_POSSIBLE)
+def undo(task_id: KnownTask, logins: BothLogins, session: DatabaseSession) -> TaskDetail:
+    """Take back what a task refunded. This returns the undo, which is a task of its own."""
+    return in_detail(session, undo_task(*logins, task_id))
+
+
+def in_detail(session: Session, task_id: int) -> TaskDetail:
+    task = session.get_one(Task, task_id)
     return TaskDetail(
         id=task.id,
         summary=task.summary,
         status=task.status,
         created_at=task.created_at,
+        decided_at=task.decided_at,
+        undone_by=undone_by(session, task_id),
         email=task.email,
         agents=task.steps,
         plan=task.plan,
