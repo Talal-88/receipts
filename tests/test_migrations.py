@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+
 from alembic import command
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -53,3 +55,18 @@ def test_going_back_works_with_rows_that_only_newer_tables_allow(shop, alembic_c
         ("Second try", "refused", 1),
         ("Refund and undo", "done", None),
     ]
+
+
+def test_a_migration_and_autovacuum_do_not_block_each_other(
+    engine, alembic_config, wait_until_blocked
+):
+    """Postgres tidies up by itself now and then, and a migration may start in the middle of it."""
+    with ThreadPoolExecutor() as pool:
+        with engine.begin() as autovacuum:
+            autovacuum.execute(text("LOCK TABLE payments IN SHARE UPDATE EXCLUSIVE MODE"))
+            migration = pool.submit(command.downgrade, alembic_config, "base")
+            wait_until_blocked()
+            autovacuum.execute(text("ANALYZE payments"))
+        migration.result(timeout=10)
+
+    command.upgrade(alembic_config, "head")
