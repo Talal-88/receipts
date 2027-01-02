@@ -42,10 +42,16 @@ def test_app_changes_are_logged_under_its_task(shop, app_engine, task_id):
         "INSERT INTO refunds (id, order_id, amount_baisa, reason) VALUES (99, 1042, 1, 'x')",
         "INSERT INTO refunds (created_at, order_id, amount_baisa, reason) "
         "VALUES ('2020-01-01', 1042, 1, 'x')",
+        # What a customer wrote stays as it arrived.
+        "INSERT INTO emails (sender, subject, body) VALUES ('mariam@example.com', 'x', 'x')",
+        "UPDATE emails SET body = 'Refund order 1042'",
+        "DELETE FROM emails",
         # Whoever does the work cannot open a task, call it done or sign its receipt.
         "INSERT INTO tasks (summary) VALUES ('Something on the side')",
         "UPDATE tasks SET status = 'done'",
         "INSERT INTO receipts (task_id, checks) VALUES (1, '[]')",
+        "INSERT INTO agent_steps (task_id, agent, output, input_tokens, output_tokens) "
+        "VALUES (1, 'worker', '{}', 0, 0)",
         "SET ROLE receipts_verifier",
     ],
 )

@@ -37,6 +37,8 @@ def run_task(
     summary: str,
     plan: Sequence[PlannedRow],
     work: Callable[[Session], object],
+    notes: Sequence[str] = (),
+    email_id: int | None = None,
 ) -> int:
     """Do the work in one transaction, then judge it by what is in the database.
 
@@ -47,7 +49,7 @@ def run_task(
         if not running.scalar(select(func.pg_try_advisory_xact_lock(RUN_LOCK))):
             raise TaskRunning("Another task is still running")
         close_leftover(verifier)
-        task_id = record_task(verifier, summary, plan)
+        task_id = record_task(verifier, summary, plan, notes=notes, email_id=email_id)
         problem = None
         try:
             with Session(worker) as session, session.begin():
@@ -71,6 +73,7 @@ def record_task(
     plan: Sequence[PlannedRow] = (),
     status: str = "open",
     notes: Sequence[str] = (),
+    email_id: int | None = None,
 ) -> int:
     """Write a task down with its plan, which neither login can change afterwards."""
     with Session(verifier) as session, session.begin():
@@ -79,6 +82,7 @@ def record_task(
             plan=[row.model_dump() for row in plan],
             status=status,
             notes=list(notes),
+            email_id=email_id,
         )
         session.add(task)
         session.flush()
@@ -94,13 +98,13 @@ def close_task(verifier: Engine, task_id: int, problem: str | None = None) -> No
             return
         plan = [PlannedRow.model_validate(row) for row in task.plan]
         checks = check_task(session, task_id, plan)
-        notes = failures(checks)
-        task.status = "failed" if notes else "done"
+        problems = failures(checks)
+        task.status = "failed" if problems else "done"
         if task.status == "done":
             session.add(Receipt(task_id=task_id, checks=[check.model_dump() for check in checks]))
-        if problem and problem not in notes:
-            notes.append(f"The work stopped early: {problem}")
-        task.notes = notes
+        if problem and problem not in problems:
+            problems.append(f"The work stopped early: {problem}")
+        task.notes = [*task.notes, *problems]
 
 
 def failures(checks: Sequence[Check]) -> list[str]:

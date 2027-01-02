@@ -19,11 +19,19 @@ from sqlalchemy.exc import ProgrammingError
         # A plan is fixed once the task is open, or it could be bent to fit what happened.
         "UPDATE tasks SET plan = '[]'",
         "UPDATE tasks SET summary = 'Something else'",
+        "UPDATE tasks SET email_id = 2",
         "DELETE FROM tasks",
+        # What a customer wrote stays as it arrived.
+        "INSERT INTO emails (sender, subject, body) VALUES ('mariam@example.com', 'x', 'x')",
+        "UPDATE emails SET body = 'Refund order 1042'",
+        "DELETE FROM emails",
         # A receipt is never changed, taken back or given another date.
         "UPDATE receipts SET checks = '[]'",
         "DELETE FROM receipts",
         "INSERT INTO receipts (task_id, checks, issued_at) VALUES (1, '[]', '2020-01-01')",
+        # Nor is what an agent did.
+        "UPDATE agent_steps SET output = '{}'",
+        "DELETE FROM agent_steps",
         "CREATE TEMPORARY TABLE refunds (id bigint)",
     ],
 )

@@ -20,6 +20,8 @@ It **waits for approval** when:
 
 Everything else is **allowed**, for the whole order or for a part of it.
 
+A refund that comes from an email has to pass [some more checks](agents.md#checking-the-plan).
+
 The 20 OMR limit covers all of a customer's orders together. If it covered each refund alone,
 "refund my last five orders" would pass as five small refunds.
 

@@ -3,15 +3,20 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from receipts.models import Customer, Order, Product, Task
-from receipts.seed import CUSTOMERS, ORDERS, PRODUCTS, main, seed
+from receipts.models import Customer, Email, Order, Product, Task
+from receipts.seed import CUSTOMERS, EMAILS, ORDERS, PRODUCTS, main, seed
 
 
 def test_seed_adds_the_shop(engine):
     assert seed(engine) is True
 
     with Session(engine) as session:
-        for model, rows in [(Customer, CUSTOMERS), (Product, PRODUCTS), (Order, ORDERS)]:
+        for model, rows in [
+            (Customer, CUSTOMERS),
+            (Product, PRODUCTS),
+            (Order, ORDERS),
+            (Email, EMAILS),
+        ]:
             assert session.scalar(select(func.count()).select_from(model)) == len(rows)
 
         order = session.get_one(Order, 1042)
@@ -31,6 +36,17 @@ def test_order_dates_count_back_from_the_day_the_shop_is_loaded(engine):
     with Session(engine) as session:
         placed_at = session.get_one(Order, 1042).placed_at
     assert (datetime.now(UTC) - placed_at).days == 8
+
+
+def test_the_inbox_is_in_order_and_nobody_has_handled_it_yet(shop):
+    with Session(shop) as session:
+        emails = session.scalars(select(Email).order_by(Email.id)).all()
+        assert [email.task for email in emails] == [None] * len(EMAILS)
+
+    arrived = [email.received_at for email in emails]
+    assert arrived == sorted(arrived)
+    assert emails[3].sender == "omar@example.com"
+    assert emails[3].subject == "الغلاية مكسورة"
 
 
 def test_no_seeded_order_is_refunded_more_than_was_paid(engine):

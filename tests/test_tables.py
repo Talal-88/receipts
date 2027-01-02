@@ -1,7 +1,8 @@
 import pytest
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
-from receipts.models import Customer, Order, Payment, Product, Refund
+from receipts.models import Customer, Email, Order, Payment, Product, Refund, Task
 
 
 def save(in_task, row):
@@ -41,3 +42,25 @@ def test_a_refund_needs_a_real_order(in_task):
 def test_an_order_cannot_have_a_made_up_status(in_task, order_id):
     with pytest.raises(IntegrityError):
         save(in_task, Order(customer_id=1, status="lost"))
+
+
+def test_an_email_is_handled_once(shop):
+    """Otherwise handling it again would pay it out again."""
+    with Session(shop) as session, session.begin():
+        session.add(Task(summary="Handle email 1", email_id=1, status="done"))
+
+    with (
+        pytest.raises(IntegrityError, match="uq_tasks_email_id"),
+        Session(shop) as session,
+        session.begin(),
+    ):
+        session.add(Task(summary="Handle email 1 again", email_id=1, status="waiting"))
+
+
+def test_a_sender_is_no_longer_than_an_address_can_be(engine):
+    with (
+        pytest.raises(IntegrityError, match="ck_emails_sender_length"),
+        Session(engine) as session,
+        session.begin(),
+    ):
+        session.add(Email(sender="a" * 321, subject="Hello", body="Hello"))

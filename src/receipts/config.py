@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     db_password: SecretStr = SecretStr("")
     db_app_password: SecretStr = SecretStr("")
     db_verifier_password: SecretStr = SecretStr("")
+
+    claude_model: str = "claude-haiku-5-5"
+    # Under the name that Anthropic's own tools use. Left out, their saved sign-in is used.
+    anthropic_api_key: SecretStr = Field(SecretStr(""), validation_alias="ANTHROPIC_API_KEY")
 
     @property
     def database_url(self) -> URL:

@@ -82,6 +82,15 @@ def issue_refund(session: Session, request: RefundRequest) -> Refund:
     return refund
 
 
+def planned_rows(requests: Sequence[RefundRequest]) -> list[PlannedRow]:
+    """What has to be in the database once these refunds are made."""
+    columns = {"order_id", "amount_baisa", "reason"}
+    return [
+        PlannedRow(table="refunds", values=request.model_dump(include=columns))
+        for request in requests
+    ]
+
+
 def request_refund(verifier: Engine, worker: Engine, request: RefundRequest) -> int:
     """Turn a request into a task: refused, waiting for a person, or carried out and checked."""
     now = datetime.now(UTC)
@@ -95,8 +104,7 @@ def request_refund(verifier: Engine, worker: Engine, request: RefundRequest) -> 
     # The amount is settled now. If the shop changes before the work starts, the work must stop
     # rather than quietly refund a different amount.
     request = request.model_copy(update={"amount_baisa": decision.amount_baisa})
-    row = request.model_dump(include={"order_id", "amount_baisa", "reason"})
-    plan = [PlannedRow(table="refunds", values=row)]
+    plan = planned_rows([request])
     if decision.verdict is Verdict.ASK:
         return record_task(verifier, summary, plan, status="waiting", notes=decision.reasons)
     return run_task(verifier, worker, summary, plan, lambda session: issue_refund(session, request))

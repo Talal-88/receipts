@@ -38,7 +38,8 @@ change something on the side, and expect every one of them to be caught.
 ## Seeing one
 
 `GET /api/tasks/{id}` returns a task with its plan, every change it made, and its receipt. Without a
-receipt, the notes say why: what the check found, or why the work stopped.
+receipt, the notes say why: what the check found, or why the work stopped. If the task came from an
+email, that is there too, with what each [agent](agents.md) did about it.
 
 ## Who issues it
 
@@ -48,13 +49,15 @@ Not whoever did the work. The database has a login for each side:
 |---|---|---|
 | Add a refund, change an order's status or a product's stock | yes | no |
 | Open a task, set its status and notes | no | yes |
+| Write down what an agent did | no | yes |
 | Issue a receipt | no | yes |
-| Change a plan, a receipt or the change log | no | no |
+| Change a plan, a receipt, the change log or what an agent did | no | no |
 
 ## Limits
 
 - The check compares with the plan, so a wrong plan that is carried out exactly still passes. For
-  refunds the plan comes from the [rules](refunds.md), not from a model.
+  an email the plan comes from a model. That is why plain code works out the answer as well, and
+  only lets a plan through [if both agree](agents.md#checking-the-plan).
 - Work that was already saved and then fails the second check is not undone yet. A person has to
   look at it.
 - One program holds both logins. Keeping them apart guards against mistakes and misbehaving tools,
