@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.5.0 (2027-01-02)
+
+A person can answer what waits, and take back a refund. Both end with the same check of the
+database, and a receipt.
+
+- `python -m receipts.approvals` lists what waits, shows one of the tasks, and approves or declines
+  it
+- Approving carries out exactly the plan that was waiting, without an agent, and checks the refund
+  rules once more
+- `python -m receipts.undo` takes back what a task refunded, for 24 hours. The refund is cancelled,
+  not deleted
+- Once a person has declined a refund or taken it back, the next request for that order waits for a
+  person too
+- The 30 days for a refund count from the day the customer asked, not from the day someone answers
+- `python -m receipts.inbox 6 --again` tries an email again if its task failed and changed nothing
+- The API can approve, decline and undo too, and refuses changes that another website sends through
+  the browser
+- `RECEIPTS_HOST` is gone: the API has no login, so it only listens on this computer
+- A migration no longer fails if Postgres happens to tidy up a table at the same moment
+
+The database writes down when a person answered, but not who, because there are no user accounts.
+
+Coming from 0.4.0, run `uv run alembic upgrade head`.
+
 ## 0.4.0 (2027-01-02)
 
 Agents handle customer emails, from the inbox to a receipt. Plain code decides what they may do and
