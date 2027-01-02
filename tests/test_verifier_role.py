@@ -10,6 +10,7 @@ from sqlalchemy.exc import ProgrammingError
     [
         # It judges the work, so it must not be able to do any.
         "INSERT INTO refunds (order_id, amount_baisa, reason) VALUES (1042, 1, 'x')",
+        "INSERT INTO refund_cancellations (refund_id) VALUES (1)",
         "UPDATE orders SET status = 'cancelled'",
         "UPDATE products SET stock = 0",
         "DELETE FROM refunds",

@@ -1,7 +1,7 @@
 import pytest
 from sqlalchemy.orm import Session
 
-from receipts.models import Refund
+from receipts.models import Refund, RefundCancellation
 from receipts.tasks import use_task
 
 
@@ -38,6 +38,21 @@ def test_history_shows_what_a_later_task_changed(client, app_engine, task_id):
     assert (latest["task"], latest["table"]) == ("Test task", "refunds")
     assert (latest["operation"], latest["before"]) == ("insert", None)
     assert latest["after"]["amount_baisa"] == 14_900
+
+
+def test_a_cancelled_refund_stays_in_the_history_but_does_not_count(client, app_engine, task_id):
+    with Session(app_engine) as session, session.begin():
+        use_task(session, task_id)
+        refund = Refund(order_id=1042, amount_baisa=14_900, reason="Arrived broken")
+        session.add(RefundCancellation(refund=refund))
+
+    order = client.get("/api/orders/1042").json()
+    another = client.get("/api/orders/1040").json()
+
+    assert order["refunded_baisa"] == 0
+    tables = [change["table"] for change in order["history"]]
+    assert tables[-2:] == ["refunds", "refund_cancellations"]
+    assert "refund_cancellations" not in [change["table"] for change in another["history"]]
 
 
 def test_unknown_order_is_not_found(client):

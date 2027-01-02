@@ -42,14 +42,16 @@ def order_facts(session: Session, order_id: int) -> OrderFacts | None:
         return int(session.scalar(select(func.coalesce(func.sum(amount), 0)).where(*conditions)))
 
     same_customer = select(Order.id).where(Order.customer_id == order.customer_id)
+    still_stands = ~Refund.cancellation.has()
     return OrderFacts(
         customer_email=order.email,
         status=order.status,
         placed_at=order.placed_at,
         paid_baisa=total(Payment.amount_baisa, Payment.order_id == order_id),
-        refunded_baisa=total(Refund.amount_baisa, Refund.order_id == order_id),
+        refunded_baisa=total(Refund.amount_baisa, still_stands, Refund.order_id == order_id),
         customer_refunded_baisa=total(
             Refund.amount_baisa,
+            still_stands,
             Refund.order_id.in_(same_customer),
             Refund.created_at >= func.now() - REFUND_WINDOW,
         ),

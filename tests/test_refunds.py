@@ -8,7 +8,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session, joinedload
 
 from receipts import refunds
-from receipts.models import Refund, Task
+from receipts.models import Refund, RefundCancellation, Task
 from receipts.refunds import RefundNotAllowed, issue_refund, order_facts, request_refund
 from receipts.rules import RefundRequest, Verdict
 from receipts.tasks import run_task, use_task
@@ -60,6 +60,17 @@ def test_refunds_on_the_customers_other_orders_count_for_30_days(shop, in_task):
         session.execute(text("UPDATE refunds SET created_at = now() - interval '31 days'"))
 
     assert facts(shop, 1042).customer_refunded_baisa == 0
+
+
+def test_a_cancelled_refund_does_not_count_against_the_customer(shop, make_refund, in_task):
+    make_refund(asking(1042))
+    with in_task() as session:
+        session.add(RefundCancellation(refund_id=3))
+
+    order = facts(shop, 1042)
+
+    assert (order.refunded_baisa, order.customer_refunded_baisa) == (0, 2_500)
+    assert make_refund(asking(1042)) == 14_900
 
 
 def test_a_refund_is_written_with_its_amount_and_reason(shop, make_refund):

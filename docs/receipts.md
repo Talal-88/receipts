@@ -50,7 +50,7 @@ Not whoever did the work. The database has a login for each side:
 
 | | Work (`receipts_app`) | Check (`receipts_verifier`) |
 |---|---|---|
-| Add a refund, change an order's status or a product's stock | yes | no |
+| Add or cancel a refund, change an order's status or a product's stock | yes | no |
 | Open a task, set its status and notes | no | yes |
 | Write down what an agent did | no | yes |
 | Issue a receipt | no | yes |

@@ -5,7 +5,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session
 
-from receipts.models import ChangeLog, Order, Product, Refund
+from receipts.models import ChangeLog, Order, Product, Refund, RefundCancellation
 from receipts.seed import seed
 from receipts.tasks import use_task
 
@@ -13,13 +13,14 @@ from receipts.tasks import use_task
 def test_app_changes_are_logged_under_its_task(shop, app_engine, task_id):
     with Session(app_engine) as session, session.begin():
         use_task(session, task_id)
-        session.add(Refund(order_id=1042, amount_baisa=14_900, reason="Arrived broken"))
+        refund = Refund(order_id=1042, amount_baisa=14_900, reason="Arrived broken")
+        session.add(RefundCancellation(refund=refund))
         session.get_one(Order, 1044).status = "cancelled"
         session.get_one(Product, 1).stock = 39
 
     with Session(app_engine) as session:
         logged = session.scalars(select(ChangeLog.table_name).where(ChangeLog.task_id == task_id))
-        assert sorted(logged) == ["orders", "products", "refunds"]
+        assert sorted(logged) == ["orders", "products", "refund_cancellations", "refunds"]
 
 
 @pytest.mark.parametrize(
@@ -42,6 +43,10 @@ def test_app_changes_are_logged_under_its_task(shop, app_engine, task_id):
         "INSERT INTO refunds (id, order_id, amount_baisa, reason) VALUES (99, 1042, 1, 'x')",
         "INSERT INTO refunds (created_at, order_id, amount_baisa, reason) "
         "VALUES ('2020-01-01', 1042, 1, 'x')",
+        # A refund is taken back by cancelling it, and that is for good.
+        "INSERT INTO refund_cancellations (refund_id, created_at) VALUES (1, '2020-01-01')",
+        "UPDATE refund_cancellations SET refund_id = 2",
+        "DELETE FROM refund_cancellations",
         # What a customer wrote stays as it arrived.
         "INSERT INTO emails (sender, subject, body) VALUES ('mariam@example.com', 'x', 'x')",
         "UPDATE emails SET body = 'Refund order 1042'",

@@ -112,6 +112,20 @@ class Refund(Base):
     reason: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
+    cancellation: Mapped["RefundCancellation | None"] = relationship(back_populates="refund")
+
+
+class RefundCancellation(Base):
+    """Takes a refund back before the money is sent. The refund stays, but no longer counts."""
+
+    __tablename__ = "refund_cancellations"
+
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    refund_id: Mapped[int] = mapped_column(ForeignKey("refunds.id"), unique=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    refund: Mapped[Refund] = relationship(back_populates="cancellation")
+
 
 class Email(Base):
     """What someone wrote to the shop. It comes from outside: to be read, never obeyed."""

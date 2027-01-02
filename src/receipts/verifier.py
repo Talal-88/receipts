@@ -111,8 +111,15 @@ def refund_totals(session: Session, entries: Sequence[ChangeLog]) -> dict[int, t
     """Refunded and paid, in total, for each order this task gave money back on."""
     orders = {e.new_row["order_id"] for e in entries if e.table_name == "refunds" and e.new_row}
 
-    def total(model, order_id: int) -> int:
+    def total(model, *conditions) -> int:
         amounts = select(func.coalesce(func.sum(model.amount_baisa), 0))
-        return int(session.scalar(amounts.where(model.order_id == order_id)))
+        return int(session.scalar(amounts.where(*conditions)))
 
-    return {order: (total(Refund, order), total(Payment, order)) for order in sorted(orders)}
+    still_stands = ~Refund.cancellation.has()
+    return {
+        order: (
+            total(Refund, still_stands, Refund.order_id == order),
+            total(Payment, Payment.order_id == order),
+        )
+        for order in sorted(orders)
+    }

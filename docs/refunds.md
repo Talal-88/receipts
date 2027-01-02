@@ -63,6 +63,16 @@ an order. That also holds when two refunds arrive at the same moment: the second
 first, then finds no money left. The API's login can add a refund, but cannot choose its number or
 date.
 
+## Taking a refund back
+
+A refund is never changed or deleted. To take one back, a row in `refund_cancellations` cancels it,
+the way a bookkeeper corrects a mistake with a second entry and leaves the first one in the book. A
+cancelled refund does not count any more, neither for the order nor for the customer's 20 OMR.
+
+This is possible for 24 hours. After that the money counts as sent, and cancelling the refund would
+let the same money be paid out a second time. The database enforces this as well, and that a refund
+is cancelled only once.
+
 ## Limits
 
 A customer is known only by the address an email came from, and that can be faked.

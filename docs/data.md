@@ -10,6 +10,7 @@ A made-up online shop, kept small so that every change is easy to follow.
 | `order_items` | What was ordered, at the price on that day |
 | `payments` | Money in |
 | `refunds` | Money back, with a reason |
+| `refund_cancellations` | Refunds that were [taken back](refunds.md#taking-a-refund-back) |
 
 ## Money
 
@@ -19,7 +20,7 @@ keep the unit visible.
 
 ## The change log
 
-Database triggers write a row to `change_log` for every insert, update and delete on the six
+Database triggers write a row to `change_log` for every insert, update and delete on the seven
 tables above: which table and row, the kind of change, and the whole row before and after. The
 application does not write the log, so a change is recorded however it was made, including plain
 SQL. A change that is rolled back leaves no entry.
@@ -63,10 +64,10 @@ not orders, so they are not listed here.
 ## Who can change what
 
 The API logs in as `receipts_app`, which does not own the tables. It can read everything, add
-refunds, and update an order's status and a product's stock. It cannot delete rows, cannot write
-to `change_log` and cannot switch the triggers off: the triggers write the log with the owner's
-rights. For the same reason it may not attach that trigger function to a table or create temporary
-tables, which would let it log a change that never happened.
+refunds and cancel them, and update an order's status and a product's stock. It cannot delete rows,
+cannot write to `change_log` and cannot switch the triggers off: the triggers write the log with the
+owner's rights. For the same reason it may not attach that trigger function to a table or create
+temporary tables, which would let it log a change that never happened.
 
 This guards against mistakes and misbehaving code, not against whoever runs the database. The
 owner login, used by migrations and the sample data, can still edit the log, or empty a table
