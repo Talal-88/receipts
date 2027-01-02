@@ -1,4 +1,4 @@
-"""python -m receipts.refunds and python -m receipts.inbox, without starting another program."""
+"""What each python -m receipts.<something> prints, without starting another program."""
 
 import re
 
@@ -6,8 +6,10 @@ import pytest
 from fake_claude import fails, pays, plans, reads, says
 from sqlalchemy.orm import Session
 
-from receipts import inbox, refunds
+from receipts import approvals, inbox, refunds
 from receipts.models import Email
+from receipts.tasks import only_run, record_task
+from receipts.verifier import PlannedRow
 
 
 @pytest.fixture
@@ -204,3 +206,110 @@ def test_says_that_nothing_happened_when_claude_is_away(run_inbox):
         run_inbox("6", script=[fails(529)])
 
     assert "  6  New " in run_inbox()[1]
+
+
+@pytest.fixture
+def run_approvals(shop, database, capsys):
+    def command(*arguments: str) -> tuple[int, str]:
+        code = approvals.main(arguments, database)
+        return code, capsys.readouterr().out
+
+    return command
+
+
+LINA = ("1039", "lina@example.com", "Arrived broken")  # 24.500 OMR, so it has to wait
+
+
+def test_lists_what_waits_for_a_person(run, run_inbox, run_approvals, verifier_engine):
+    assert run_approvals() == (0, "Nothing is waiting for a person\n")
+
+    run(*LINA)
+    run("1042", "mariam@example.com", "Arrived broken", "--amount", "5")  # done at once
+    run_inbox("5", script=[reads(), plans((1042, 9_900))])
+    run_inbox("8", script=[reads(wants="something else")])
+    two = [
+        PlannedRow(table="refunds", values={"order_id": order, "amount_baisa": 7_450, "reason": ""})
+        for order in (1040, 1042)
+    ]
+    record_task(verifier_engine, "Two at once", two, "waiting")
+
+    assert run_approvals()[1] == (
+        "  2  Refund 24.500 OMR on order 1039    Refund order 1039\n"
+        "  4  Refund 9.900 OMR on order 1042     mariam@example.com: Broken\n"
+        "  5  Needs a person                     omar@example.com: Where is my order?\n"
+        "  6  Refund 14.900 OMR on 2 orders      Two at once\n"
+    )
+
+
+def test_shows_one_that_waits_and_what_is_new_about_it(run, run_inbox, run_approvals):
+    """Her reason to wait said 24.500 OMR. A person should know if it is more by now."""
+    script = [reads(order_numbers=[1039]), plans((1039, 24_500))]
+    _, printed = run_inbox("3", script=script)
+
+    assert run_approvals("2") == (0, printed)
+    assert "would come to 24.500 OMR" in printed
+
+    run("1033", "lina@example.com", "Wrong item")
+
+    assert run_approvals("2")[1] == printed + (
+        "\nWhat the rules say by now\n  The customer's refunds within 30 days "
+        "would come to 34.100 OMR, over the limit of 20.000 OMR\n"
+    )
+
+
+def test_a_yes_prints_the_receipt(run, run_approvals, refunds):
+    run(*LINA)
+
+    code, printed = run_approvals("2", "approve")
+
+    assert (code, refunds()) == (0, [(1039, 24_500, "Arrived broken")])
+    assert printed.startswith("Task 2: Refund order 1039\nDone\n  Approved by a person on 2")
+    assert printed.count("[x]") == 4
+
+
+def test_a_yes_that_came_too_late_is_an_error(run, run_approvals):
+    run(*LINA)
+    run(*LINA, "--amount", "5")
+
+    code, printed = run_approvals("2", "approve")
+
+    assert code == 1
+    assert "\nFailed\n" in printed
+    assert "Only 19.500 OMR is left to refund on order 1039" in printed
+
+
+def test_a_no_ends_it(run, run_approvals, refunds):
+    run(*LINA)
+
+    code, printed = run_approvals("2", "decline")
+
+    assert (code, refunds()) == (0, [])
+    assert printed.startswith("Task 2: Refund order 1039\nDeclined\n  Declined by a person on 2")
+    assert run_approvals()[1] == "Nothing is waiting for a person\n"
+
+
+def test_an_answer_that_cannot_be_given(run, run_inbox, run_approvals, verifier_engine):
+    run(*LINA)
+    run_inbox("8", script=[reads(wants="something else")])
+
+    with pytest.raises(SystemExit, match="There is no task 99"):
+        run_approvals("99", "approve")
+    with pytest.raises(SystemExit, match="Task 1 is not waiting for an answer, it is done"):
+        run_approvals("1", "decline")
+    with pytest.raises(SystemExit, match="Task 3 has no plan, so there is nothing to approve"):
+        run_approvals("3", "approve")
+    with (
+        only_run(verifier_engine),
+        pytest.raises(SystemExit, match="still running. Try again in a moment"),
+    ):
+        run_approvals("2", "approve")
+
+
+@pytest.mark.parametrize(
+    "arguments", [("approve",), ("0",), ("-1",), ("99999999999999999999",), ("2", "maybe")]
+)
+def test_an_answer_that_makes_no_sense(run_approvals, arguments):
+    with pytest.raises(SystemExit) as stopped:
+        run_approvals(*arguments)
+
+    assert stopped.value.code == 2

@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from receipts.models import AgentStep, ChangeLog, Email, Task
+from receipts.money import omr
 from receipts.text import visible
 
 OUTCOMES = {
@@ -29,6 +30,24 @@ def describe_inbox(emails: Iterable[Email]) -> str:
     return "\n".join(lines) or "The inbox is empty"
 
 
+def describe_waiting(tasks: Iterable[Task]) -> str:
+    lines = [
+        f"{task.id:>3}  {plan_in_short(task):<33}  "
+        f"{title(task.email) if task.email else task.summary}"
+        for task in tasks
+    ]
+    return "\n".join(lines) or "Nothing is waiting for a person"
+
+
+def plan_in_short(task: Task) -> str:
+    if not task.plan:
+        return outcome(task)
+    refunds = [row["values"] for row in task.plan]
+    total = omr(sum(refund["amount_baisa"] for refund in refunds))
+    where = f"order {refunds[0]['order_id']}" if len(refunds) == 1 else f"{len(refunds)} orders"
+    return f"Refund {total} on {where}"
+
+
 def describe_email(email: Email) -> str:
     """Show an email. Every line of it is marked, so it cannot pass for something we say."""
     lines = [part for line in visible(email.body).split("\n") for part in wrap(line, 90) or [""]]
@@ -44,8 +63,9 @@ def one_line(text: str) -> str:
 
 
 def describe_task(session: Session, task: Task) -> str:
-    """Say how a task ended, what the change log has for it, and what its receipt says."""
-    lines = [f"Task {task.id}: {task.summary}", outcome(task)]
+    """Say what a task was about, how it ended, what it changed, and what its receipt says."""
+    lines = [describe_email(task.email), ""] if task.email else []
+    lines += [f"Task {task.id}: {task.summary}", outcome(task)]
     if task.decided_at:
         answer = "Declined" if task.status == "declined" else "Approved"
         lines.append(f"  {answer} by a person on {to_the_minute(task.decided_at)}")

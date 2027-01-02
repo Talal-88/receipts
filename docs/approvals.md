@@ -3,6 +3,31 @@
 Some tasks wait for a person: refunds that the [rules](refunds.md) have doubts about, and emails
 that are unclear or ask for something else. A person can say yes or no, and nothing in between.
 
+See what waits:
+
+```powershell
+uv run python -m receipts.approvals
+```
+
+```text
+  2  Refund 24.500 OMR on order 1039    lina@example.com: Headphones
+  3  Refund 14.900 OMR on order 1042    mariam@example.com: Broken
+  4  Needs a person                     omar@example.com: Where is my order?
+```
+
+Look at one of them, with the email, the plan and why it waits. If the shop has changed since, and
+the rules now say something that they did not say before, that is shown as well.
+
+```powershell
+uv run python -m receipts.approvals 2
+```
+
+Then answer, with `approve` or `decline`:
+
+```powershell
+uv run python -m receipts.approvals 2 approve
+```
+
 ## Yes
 
 Approving a task carries out exactly the plan it was waiting with. No agent takes part, because

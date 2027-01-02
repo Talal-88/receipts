@@ -4,22 +4,19 @@ Ask for one: python -m receipts.refunds 1042 mariam@example.com "Arrived broken"
 """
 
 import argparse
-import sys
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from pydantic import ValidationError
 from sqlalchemy import Engine, func, select
-from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from receipts.command_line import both_logins, show_task, start
 from receipts.config import Settings
-from receipts.db import make_engine
 from receipts.models import Customer, Order, Payment, Refund, Task
 from receipts.money import to_baisa
-from receipts.report import describe_task
 from receipts.rules import REFUND_WINDOW, Decision, OrderFacts, RefundRequest, Verdict, decide
-from receipts.tasks import TaskRunning, WorkStopped, record_task, run_task
+from receipts.tasks import WorkStopped, record_task, run_task
 from receipts.verifier import PlannedRow
 
 
@@ -145,24 +142,9 @@ def main(arguments: Sequence[str] | None = None, settings: Settings | None = Non
     except ValueError as error:
         parser.error(str(error))
 
-    settings = settings or Settings()
-    verifier = make_engine(settings.verifier_database_url)
-    worker = make_engine(settings.database_url)
-    try:
-        task_id = request_refund(verifier, worker, request)
-        with Session(verifier) as session:
-            task = session.get_one(Task, task_id)
-            print(describe_task(session, task))
-            return 1 if task.status == "failed" else 0
-    except TaskRunning as error:
-        sys.exit(f"{error}. Try again in a moment.")
-    except OperationalError as error:
-        sys.exit(f"The database cannot be used: {error.orig}")
-    finally:
-        verifier.dispose()
-        worker.dispose()
+    with both_logins(settings) as (verifier, worker):
+        return show_task(verifier, request_refund(verifier, worker, request))
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(errors="backslashreplace")  # customers write in any alphabet
-    sys.exit(main())
+    start(main)

@@ -10,21 +10,21 @@ from collections.abc import Sequence
 from dataclasses import asdict
 
 from sqlalchemy import Engine, select
-from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from receipts.agents.claude import Claude, ClaudeUnavailable, connect
 from receipts.agents.planner import plan_refunds
 from receipts.agents.triage import EmailForm, triage
 from receipts.agents.worker import Worker
+from receipts.command_line import both_logins, show_task, start
 from receipts.config import Settings
-from receipts.db import make_engine
 from receipts.models import AgentStep, Email, Product
 from receipts.plans import Judgement, check_plan, find_orders
 from receipts.refunds import planned_rows
-from receipts.report import describe_email, describe_inbox, describe_task
+from receipts.report import describe_inbox
 from receipts.rules import Verdict
-from receipts.tasks import TaskRunning, WorkStopped, record_task, run_task
+from receipts.tasks import WorkStopped, record_task, run_task
 
 MORE = "The email also asks for something else, which nobody has looked at"
 
@@ -105,10 +105,7 @@ def main(
     parser.add_argument("email", type=int, nargs="?", help="its number (default: list them all)")
     given = parser.parse_args(arguments)
 
-    settings = settings or Settings()
-    verifier = make_engine(settings.verifier_database_url)
-    worker = make_engine(settings.database_url)
-    try:
+    with both_logins(settings) as (verifier, worker):
         with Session(verifier) as session:
             inbox = {email.id: email for email in session.scalars(select(Email).order_by(Email.id))}
             if given.email is None:
@@ -116,28 +113,20 @@ def main(
                 return 0
             if given.email not in inbox:
                 sys.exit(f"There is no email {given.email}. Leave out the number to see them all.")
-            handled = inbox[given.email].task is not None
+            handled = inbox[given.email].task
         if handled:
             print(f"Email {given.email} was handled before. This is how it ended.\n")
+            task_id = handled.id
         else:
-            handle_email(verifier, worker, claude or connect(settings), given.email)
-        with Session(verifier) as session:
-            email = session.get_one(Email, given.email)
-            print(f"{describe_email(email)}\n\n{describe_task(session, email.task)}")
-            return 1 if email.task.status == "failed" else 0
-    except ClaudeUnavailable as error:
-        sys.exit(f"{error}. Nothing was changed, so the email can be tried again.")
-    except TaskRunning as error:
-        sys.exit(f"{error}. Try again in a moment.")
-    except AlreadyHandled as error:
-        sys.exit(f"{error}.")
-    except OperationalError as error:
-        sys.exit(f"The database cannot be used: {error.orig}")
-    finally:
-        verifier.dispose()
-        worker.dispose()
+            try:
+                claude = claude or connect(settings or Settings())
+                task_id = handle_email(verifier, worker, claude, given.email)
+            except ClaudeUnavailable as error:
+                sys.exit(f"{error}. Nothing was changed, so the email can be tried again.")
+            except AlreadyHandled as error:
+                sys.exit(f"{error}.")
+        return show_task(verifier, task_id)
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(errors="backslashreplace")  # customers write in any alphabet
-    sys.exit(main())
+    start(main)
