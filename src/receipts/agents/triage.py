@@ -18,6 +18,7 @@ from receipts.agents.claude import Claude
 from receipts.money import to_baisa
 from receipts.rules import Number
 from receipts.tasks import WorkStopped
+from receipts.text import visible
 
 MAX_CHARACTERS = 10_000
 
@@ -114,11 +115,6 @@ def triage(claude: Claude, subject: str, body: str, products: Mapping[str, str])
     )
     check_numbers(form, f"{subject}\n{body}")
     return form
-
-
-def visible(text: str) -> str:
-    """Leave out what a person looking at the email would not see, as it can hide instructions."""
-    return "".join(c if c.isprintable() or c == "\n" else " " if c.isspace() else "" for c in text)
 
 
 def as_tool_result(subject: str, body: str) -> list[MessageParam]:

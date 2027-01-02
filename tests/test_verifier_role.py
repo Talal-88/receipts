@@ -29,6 +29,9 @@ from sqlalchemy.exc import ProgrammingError
         "UPDATE receipts SET checks = '[]'",
         "DELETE FROM receipts",
         "INSERT INTO receipts (task_id, checks, issued_at) VALUES (1, '[]', '2020-01-01')",
+        # Nor is what an agent did.
+        "UPDATE agent_steps SET output = '{}'",
+        "DELETE FROM agent_steps",
         "CREATE TEMPORARY TABLE refunds (id bigint)",
     ],
 )

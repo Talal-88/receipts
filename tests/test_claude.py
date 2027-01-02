@@ -6,7 +6,7 @@ import pytest
 from fake_claude import fails, fills_in, reply, says, uses
 from pydantic import BaseModel, Field
 
-from receipts.agents.claude import Claude, ClaudeUnavailable, NoUsableAnswer, connect
+from receipts.agents.claude import Claude, ClaudeUnavailable, NoUsableAnswer, Step, connect
 from receipts.config import Settings
 
 QUESTION = [{"role": "user", "content": "How many mugs are broken?"}]
@@ -87,7 +87,7 @@ def test_an_answer_that_cannot_be_used_is_refused_but_still_counted(claude, fake
         claude.fill_in("counter", Count, "Count.", QUESTION)
 
     assert str(stopped.value) == problem
-    assert claude.tokens["counter"].output == 20
+    assert claude.steps["counter"] == Step({}, 100, 20)
 
 
 def test_an_agent_that_is_cut_off_does_not_get_its_tools(claude, fake):
@@ -132,14 +132,14 @@ def test_a_problem_with_the_api_is_explained(claude, fake, answer, problem):
         claude.fill_in("counter", Count, "Count.", QUESTION)
 
 
-def test_tokens_are_counted_for_each_agent(claude, fake):
+def test_answers_and_tokens_are_kept_for_each_agent(claude, fake):
     fake.script = [fills_in(what="mug", how_many=2)] * 3
 
     for agent in ["counter", "counter", "checker"]:
         claude.fill_in(agent, Count, "Count.", QUESTION)
 
-    assert (claude.tokens["counter"].input, claude.tokens["counter"].output) == (200, 40)
-    assert (claude.tokens["checker"].input, claude.tokens["checker"].output) == (100, 20)
+    answer = {"what": "mug", "how_many": 2}
+    assert claude.steps == {"counter": Step(answer, 200, 40), "checker": Step(answer, 100, 20)}
 
 
 def test_a_key_in_the_settings_file_is_used(signed_out, tmp_path):

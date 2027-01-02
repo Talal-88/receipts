@@ -3,6 +3,7 @@
 from datetime import datetime
 
 from sqlalchemy import (
+    JSON,
     BigInteger,
     CheckConstraint,
     DateTime,
@@ -153,7 +154,21 @@ class Task(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
     email: Mapped[Email | None] = relationship(back_populates="task")
+    steps: Mapped[list["AgentStep"]] = relationship(order_by="AgentStep.id")
     receipt: Mapped["Receipt | None"] = relationship(back_populates="task")
+
+
+class AgentStep(Base):
+    """What an agent handed over for a task. It is kept to be read, not to be believed."""
+
+    __tablename__ = "agent_steps"
+
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id"), index=True)
+    agent: Mapped[str]
+    output: Mapped[dict] = mapped_column(JSON)  # unlike JSONB, it keeps the order of the fields
+    input_tokens: Mapped[int]
+    output_tokens: Mapped[int]
 
 
 class Receipt(Base):

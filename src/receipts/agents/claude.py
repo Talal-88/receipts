@@ -7,7 +7,7 @@ plain code to check: to everything else, what comes back is only a suggestion.
 import logging
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TypeVar
 
 import anthropic
@@ -36,18 +36,19 @@ class NoUsableAnswer(WorkStopped):
 
 
 @dataclass
-class Tokens:
-    """What an agent has used. The API charges for both, at different prices."""
+class Step:
+    """What an agent handed over, and the tokens it took. Both kinds of tokens cost money."""
 
-    input: int = 0
-    output: int = 0
+    output: dict = field(default_factory=dict)  # empty if its answer could not be used
+    input_tokens: int = 0
+    output_tokens: int = 0
 
 
 class Claude:
     def __init__(self, client: anthropic.Anthropic, model: str) -> None:
         self.client = client
         self.model = model
-        self.tokens: defaultdict[str, Tokens] = defaultdict(Tokens)  # by agent
+        self.steps: defaultdict[str, Step] = defaultdict(Step)  # by agent
 
     def fill_in(
         self,
@@ -65,9 +66,11 @@ class Claude:
         )
         answer = "".join(block.text for block in message.content if block.type == "text")
         try:
-            return form.model_validate_json(answer)
+            filled_in = form.model_validate_json(answer)
         except ValidationError as error:
             raise NoUsableAnswer(f"Claude's answer was not in the agreed form ({agent})") from error
+        self.steps[agent].output = filled_in.model_dump(mode="json")
+        return filled_in
 
     def next_turn(
         self,
@@ -93,9 +96,9 @@ class Claude:
             log.warning("Claude could not be asked (%s): %s", agent, error)
             raise ClaudeUnavailable(explain(error)) from error
 
-        used = self.tokens[agent]  # counted first, because an unusable answer costs money too
-        used.input += message.usage.input_tokens
-        used.output += message.usage.output_tokens
+        step = self.steps[agent]  # counted first, because an unusable answer costs money too
+        step.input_tokens += message.usage.input_tokens
+        step.output_tokens += message.usage.output_tokens
         if message.stop_reason not in endings:
             why = {"refusal": "declined to answer", "max_tokens": "was cut off"}
             raise NoUsableAnswer(

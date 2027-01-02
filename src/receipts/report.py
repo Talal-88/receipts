@@ -1,9 +1,14 @@
-"""A task as plain text, for the command line."""
+"""Emails and tasks as plain text, for the command line."""
+
+import json
+from collections.abc import Iterable
+from textwrap import wrap
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from receipts.models import ChangeLog, Task
+from receipts.models import AgentStep, ChangeLog, Email, Task
+from receipts.text import visible
 
 OUTCOMES = {
     "open": "Not finished",
@@ -14,17 +19,46 @@ OUTCOMES = {
 }
 
 
+def describe_inbox(emails: Iterable[Email]) -> str:
+    lines = [
+        f"{email.id:>3}  {outcome(email.task) if email.task else 'New':<20}  {title(email)}"
+        for email in emails
+    ]
+    return "\n".join(lines) or "The inbox is empty"
+
+
+def describe_email(email: Email) -> str:
+    """Show an email. Every line of it is marked, so it cannot pass for something we say."""
+    lines = [part for line in visible(email.body).split("\n") for part in wrap(line, 90) or [""]]
+    return "\n".join([f"Email {email.id} from {title(email)}", *(f"> {line}" for line in lines)])
+
+
+def title(email: Email) -> str:
+    return f"{one_line(email.sender)}: {one_line(email.subject)}"
+
+
+def one_line(text: str) -> str:
+    return " ".join(visible(text).split())
+
+
 def describe_task(session: Session, task: Task) -> str:
     """Say how a task ended, what the change log has for it, and what its receipt says."""
-    lines = [f"Task {task.id}: {task.summary}", OUTCOMES[task.status]]
+    lines = [f"Task {task.id}: {task.summary}", outcome(task)]
     lines += [f"  {note}" for note in task.notes]
+    if task.status == "waiting" and task.plan:
+        lines += ["", "What is planned"]
+        lines += [f"  insert in {row['table']}: {columns(row['values'])}" for row in task.plan]
+    if task.steps:
+        lines += ["", "What the agents did"]
+        lines += [line for step in task.steps for line in describe_step(step)]
     entries = session.scalars(
         select(ChangeLog).where(ChangeLog.task_id == task.id).order_by(ChangeLog.id)
     ).all()
     if entries:
         lines += ["", "What changed"]
         lines += [
-            f"  {entry.operation} in {entry.table_name}, row {entry.row_id}: {columns(entry)}"
+            f"  {entry.operation} in {entry.table_name}, row {entry.row_id}: "
+            f"{columns(entry.new_row or entry.old_row)}"
             for entry in entries
         ]
     if task.receipt:
@@ -33,8 +67,24 @@ def describe_task(session: Session, task: Task) -> str:
     return "\n".join(lines)
 
 
-def columns(entry: ChangeLog) -> str:
-    row = entry.new_row or entry.old_row
+def outcome(task: Task) -> str:
+    if task.status == "waiting" and not task.plan:
+        return "Needs a person"  # there is nothing to approve
+    return OUTCOMES[task.status]
+
+
+def describe_step(step: AgentStep) -> list[str]:
+    output = dict(step.output)
+    lines = [
+        one_line(f"{call['tool']} {call['given']}: {call['answer']}")
+        for call in output.pop("calls", [])
+    ]
+    lines += [f"{name}: {json.dumps(value)}" for name, value in output.items()]
+    tokens = f"{step.input_tokens} tokens in, {step.output_tokens} out"
+    return [f"  {step.agent} ({tokens})", *(f"    {line}" for line in lines)]
+
+
+def columns(row: dict) -> str:
     return ", ".join(
         f"{name} {row[name]}" for name in sorted(row) if name not in ("id", "created_at")
     )

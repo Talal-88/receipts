@@ -60,6 +60,22 @@ def uses(*calls: tuple[str, dict]) -> dict:
     return reply(*blocks, stop_reason="tool_use")
 
 
+def reads(**fields) -> dict:
+    """The first agent: what it makes of an email."""
+    return fills_in(**EMPTY_FORM | fields)
+
+
+def plans(*refunds: tuple[int, int]) -> dict:
+    """The second agent: orders and amounts."""
+    return fills_in(refunds=[{"order_id": order, "amount_baisa": n} for order, n in refunds])
+
+
+def pays(order: int, amount_baisa: int) -> tuple[dict, dict]:
+    """The third agent: it makes one refund and stops."""
+    refund = ("refund_order", {"order_id": order, "amount_baisa": amount_baisa})
+    return uses(refund), says("The refund was made.")
+
+
 def fails(status: int, kind: str = "api_error", message: str = "no luck") -> httpx2.Response:
     error = {"type": "error", "error": {"type": kind, "message": message}}
     return httpx2.Response(status, json=error)

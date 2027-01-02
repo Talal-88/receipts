@@ -7,12 +7,11 @@ import json
 
 import pytest
 from fake_claude import fails, reply, says, uses
-from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
 from receipts.agents import worker as worker_module
 from receipts.agents.worker import Worker
-from receipts.models import Refund, Task
+from receipts.models import Task
 from receipts.refunds import planned_rows
 from receipts.rules import RefundRequest
 from receipts.tasks import run_task
@@ -42,22 +41,6 @@ def run(shop, verifier_engine, app_engine, claude, fake):
             return session.get_one(Task, task_id, options=[joinedload(Task.receipt)]), worker
 
     return run_script
-
-
-@pytest.fixture
-def refunds(shop):
-    """The refunds that are in the database now, without the two from the sample shop."""
-
-    def read() -> list[tuple[int, int, str]]:
-        with Session(shop) as session:
-            rows = session.execute(
-                select(Refund.order_id, Refund.amount_baisa, Refund.reason)
-                .where(Refund.id > 2)
-                .order_by(Refund.id)
-            )
-            return [tuple(row) for row in rows]
-
-    return read
 
 
 def test_a_worker_that_follows_the_plan_earns_a_receipt(run, refunds):

@@ -50,6 +50,8 @@ def test_app_changes_are_logged_under_its_task(shop, app_engine, task_id):
         "INSERT INTO tasks (summary) VALUES ('Something on the side')",
         "UPDATE tasks SET status = 'done'",
         "INSERT INTO receipts (task_id, checks) VALUES (1, '[]')",
+        "INSERT INTO agent_steps (task_id, agent, output, input_tokens, output_tokens) "
+        "VALUES (1, 'worker', '{}', 0, 0)",
         "SET ROLE receipts_verifier",
     ],
 )

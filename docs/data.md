@@ -41,7 +41,8 @@ arrived. It comes from outside, so it is not one of the shop's records and not i
 Neither limited login can add, change or delete an email.
 
 A task can say which email it is about. The database allows one task per email, so handling the
-same email twice cannot pay it out twice.
+same email twice cannot pay it out twice. What the [agents](agents.md) made of it is in
+`agent_steps`, one row for each agent.
 
 ## Seeing what happened
 
@@ -61,9 +62,9 @@ This guards against mistakes and misbehaving code, not against whoever runs the 
 owner login, used by migrations and the sample data, can still edit the log, or empty a table
 with `TRUNCATE`, which the triggers do not see.
 
-Tasks and [receipts](receipts.md) belong to another login, `receipts_verifier`, which cannot
-change the shop. Only one task is open at a time and the API's login cannot open one, so it cannot
-book a change on the wrong task.
+Tasks, `agent_steps` and [receipts](receipts.md) belong to another login, `receipts_verifier`,
+which cannot change the shop. Only one task is open at a time and the API's login cannot open
+one, so it cannot book a change on the wrong task.
 
 ## Sample data
 
