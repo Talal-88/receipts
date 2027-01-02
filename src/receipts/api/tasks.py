@@ -44,8 +44,9 @@ class ReceiptDetail(BaseModel):
 class TaskDetail(BaseModel):
     id: int
     summary: str
-    status: Literal["open", "waiting", "refused", "done", "failed"]
+    status: Literal["open", "waiting", "refused", "declined", "done", "failed"]
     created_at: datetime
+    decided_at: datetime | None  # when a person approved or declined it
     email: EmailDetail | None
     agents: list[AgentStepDetail]
     plan: list[PlannedRow]
@@ -64,6 +65,7 @@ def show_task(task_id: RowNumber, session: DatabaseSession) -> TaskDetail:
         summary=task.summary,
         status=task.status,
         created_at=task.created_at,
+        decided_at=task.decided_at,
         email=task.email,
         agents=task.steps,
         plan=task.plan,

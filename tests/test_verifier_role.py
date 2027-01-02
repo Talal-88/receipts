@@ -20,6 +20,8 @@ from sqlalchemy.exc import ProgrammingError
         "UPDATE tasks SET plan = '[]'",
         "UPDATE tasks SET summary = 'Something else'",
         "UPDATE tasks SET email_id = 2",
+        "UPDATE tasks SET decided_at = now()",  # when a person answered is for the database to say
+        "INSERT INTO tasks (summary, decided_at) VALUES ('Approved, really', now())",
         "DELETE FROM tasks",
         # What a customer wrote stays as it arrived.
         "INSERT INTO emails (sender, subject, body) VALUES ('mariam@example.com', 'x', 'x')",

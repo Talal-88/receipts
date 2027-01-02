@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Iterable
+from datetime import datetime
 from textwrap import wrap
 
 from sqlalchemy import select
@@ -14,6 +15,7 @@ OUTCOMES = {
     "open": "Not finished",
     "waiting": "Waiting for approval",
     "refused": "Refused",
+    "declined": "Declined",
     "done": "Done",
     "failed": "Failed",
 }
@@ -44,6 +46,9 @@ def one_line(text: str) -> str:
 def describe_task(session: Session, task: Task) -> str:
     """Say how a task ended, what the change log has for it, and what its receipt says."""
     lines = [f"Task {task.id}: {task.summary}", outcome(task)]
+    if task.decided_at:
+        answer = "Declined" if task.status == "declined" else "Approved"
+        lines.append(f"  {answer} by a person on {to_the_minute(task.decided_at)}")
     lines += [f"  {note}" for note in task.notes]
     if task.status == "waiting" and task.plan:
         lines += ["", "What is planned"]
@@ -62,7 +67,7 @@ def describe_task(session: Session, task: Task) -> str:
             for entry in entries
         ]
     if task.receipt:
-        lines += ["", f"Receipt, issued {task.receipt.issued_at.astimezone():%Y-%m-%d %H:%M}"]
+        lines += ["", f"Receipt, issued {to_the_minute(task.receipt.issued_at)}"]
         lines += [f"  [x] {check['name']}: {check['detail']}" for check in task.receipt.checks]
     return "\n".join(lines)
 
@@ -71,6 +76,10 @@ def outcome(task: Task) -> str:
     if task.status == "waiting" and not task.plan:
         return "Needs a person"  # there is nothing to approve
     return OUTCOMES[task.status]
+
+
+def to_the_minute(moment: datetime) -> str:
+    return f"{moment.astimezone():%Y-%m-%d %H:%M}"
 
 
 def describe_step(step: AgentStep) -> list[str]:

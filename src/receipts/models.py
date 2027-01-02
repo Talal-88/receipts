@@ -7,6 +7,7 @@ from sqlalchemy import (
     BigInteger,
     CheckConstraint,
     DateTime,
+    FetchedValue,
     ForeignKey,
     Identity,
     Index,
@@ -131,14 +132,15 @@ class Email(Base):
 class Task(Base):
     """A piece of work, such as handling one customer email.
 
-    Only an open task can change the shop. Refused, done and failed are final: database triggers
-    stop such a task from being opened again.
+    Only an open task can change the shop. A waiting one opens when a person approves it. The rest
+    are final: a database trigger stops such a task from being opened again.
     """
 
     __tablename__ = "tasks"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('open', 'waiting', 'refused', 'done', 'failed')", name="status_known"
+            "status IN ('open', 'waiting', 'refused', 'declined', 'done', 'failed')",
+            name="status_known",
         ),
         # One at a time, so whatever changes while a task is open is that task's doing.
         Index("ix_tasks_one_open", "status", unique=True, postgresql_where=text("status = 'open'")),
@@ -152,6 +154,10 @@ class Task(Base):
     plan: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'"))  # rows it should add
     notes: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'"))  # such as why it failed
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # When a person approved or declined it. The database fills this in, the program cannot.
+    decided_at: Mapped[datetime | None] = mapped_column(
+        server_default=FetchedValue(), server_onupdate=FetchedValue()
+    )
 
     email: Mapped[Email | None] = relationship(back_populates="task")
     steps: Mapped[list["AgentStep"]] = relationship(order_by="AgentStep.id")

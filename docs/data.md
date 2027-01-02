@@ -29,10 +29,20 @@ inside its transaction, and the database refuses to change a shop table without 
 lasts only until that transaction ends, so a reused connection cannot carry a task into later
 work.
 
-A task is open, waiting for a person, refused, done or failed. Only an open task can change the
-shop, and only one task is open at a time, so the entries with its number are everything that
-changed meanwhile. Refused, done and failed are final: such a task cannot be opened again or
-change anything more. Closing a task waits for any change it is still making.
+Only an open task can change the shop, and only one task is open at a time, so the entries with
+its number are everything that changed meanwhile. Closing a task waits for any change it is still
+making. The database lets a task go these ways and no other:
+
+| From | To | When |
+|---|---|---|
+| waiting | open | a person approved its plan |
+| waiting | declined | a person said no |
+| open | done | every [check](receipts.md) passed |
+| open | failed | a check did not pass |
+
+So refused, declined, done and failed are final. The database also writes down when a person
+answered (`decided_at`). None of the program's logins can set or change that time. There are no user
+accounts, so nobody can tell who it was.
 
 ## The inbox
 
