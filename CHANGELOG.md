@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.4.0 (2027-01-02)
+
+Agents handle customer emails, from the inbox to a receipt. Plain code decides what they may do and
+checks what they did.
+
+- An inbox with eight made-up emails, three of which try to get more than they should
+- The agent that reads an email has no tools and can only fill in a form of numbers and choices
+- The agent that plans a refund never sees the email, and plain code checks its plan before any
+  work starts
+- The agent that makes the refund has two tools, which check the refund rules again
+- Unclear emails, and emails about more than one refund, wait for a person
+- An email gets one task only, so handling it again does not pay it out again
+- `python -m receipts.inbox` lists the emails and handles one of them
+- `GET /api/tasks/{id}` also returns the email, what each agent did and the tokens it took
+
+Requests that wait for approval cannot be approved yet.
+
+Coming from 0.3.0, run `uv run alembic upgrade head`. To get the sample emails, run
+`uv run python -m receipts.seed --reset`, which empties the shop first. Handling emails needs a
+Claude API key or sign-in, see `docs/agents.md`.
+
 ## 0.3.0 (2027-01-01)
 
 Refunds work from request to receipt, decided by plain rules. The agents are not built yet.
