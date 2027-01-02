@@ -140,7 +140,12 @@ class Email(Base):
     body: Mapped[str]
     received_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
-    task: Mapped["Task | None"] = relationship(back_populates="email")
+    tasks: Mapped[list["Task"]] = relationship(back_populates="email", order_by="Task.id")
+
+    @property
+    def task(self) -> "Task | None":
+        """The latest one. Any before it failed and changed nothing."""
+        return self.tasks[-1] if self.tasks else None
 
 
 class Task(Base):
@@ -158,11 +163,18 @@ class Task(Base):
         ),
         # One at a time, so whatever changes while a task is open is that task's doing.
         Index("ix_tasks_one_open", "status", unique=True, postgresql_where=text("status = 'open'")),
+        # An email gets one task, or handling it twice could pay it out twice. It gets another one
+        # only after a task that failed, and a trigger makes sure that this one changed nothing.
+        Index(
+            "uq_tasks_email_id",
+            "email_id",
+            unique=True,
+            postgresql_where=text("status <> 'failed'"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(Identity(), primary_key=True)
-    # An email gets one task only, or handling it twice could pay it out twice.
-    email_id: Mapped[int | None] = mapped_column(ForeignKey("emails.id"), unique=True)
+    email_id: Mapped[int | None] = mapped_column(ForeignKey("emails.id"))
     summary: Mapped[str]
     status: Mapped[str] = mapped_column(server_default="open")
     plan: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'"))  # rows it should add
@@ -173,7 +185,7 @@ class Task(Base):
         server_default=FetchedValue(), server_onupdate=FetchedValue()
     )
 
-    email: Mapped[Email | None] = relationship(back_populates="task")
+    email: Mapped[Email | None] = relationship(back_populates="tasks")
     steps: Mapped[list["AgentStep"]] = relationship(order_by="AgentStep.id")
     receipt: Mapped["Receipt | None"] = relationship(back_populates="task")
 

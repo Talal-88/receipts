@@ -353,3 +353,30 @@ def test_an_undo_that_cannot_be_done(run_undo, arguments, message):
         run_undo(*arguments)
 
     assert stopped.value.code == (message if message == 2 else f"{message}.")
+
+
+def test_a_failed_email_is_tried_again_if_you_ask_for_it(run_inbox, refunds):
+    until_then = [reads(order_numbers=[1036]), plans((1036, 7_300))]
+    hint = "\nNothing was changed, so this email can be tried again with --again\n"
+
+    code, printed = run_inbox("1", script=[*until_then, fails(529)])
+    assert (code, printed.endswith(hint)) == (1, True)
+
+    code, printed = run_inbox("1")
+    assert printed.startswith("Email 1 was handled before. This is how it ended.\n\n")
+    assert (code, printed.endswith(hint)) == (1, True)
+
+    code, printed = run_inbox("1", "--again", script=[*until_then, *pays(1036, 7_300)])
+    assert (code, refunds()) == (0, [(1036, 7_300, "Arrived broken")])
+    assert "\n\nTask 3: Handle email 1 again\nDone\n" in printed
+    assert "--again" not in printed
+
+    with pytest.raises(SystemExit, match="Email 1 was already handled. Only one that failed"):
+        run_inbox("1", "--again")
+
+
+def test_trying_again_needs_to_know_which_email(run_inbox):
+    with pytest.raises(SystemExit) as stopped:
+        run_inbox("--again")
+
+    assert stopped.value.code == 2

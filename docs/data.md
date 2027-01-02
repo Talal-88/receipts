@@ -51,8 +51,9 @@ accounts, so nobody can tell who it was.
 arrived. It comes from outside, so it is not one of the shop's records and not in the change log.
 Neither limited login can add, change or delete an email.
 
-A task can say which email it is about. The database allows one task per email, so handling the
-same email twice cannot pay it out twice. What the [agents](agents.md) made of it is in
+A task can say which email it is about. The database allows one task per email, and another one only
+after a task that failed and changed nothing. So handling the same email twice cannot pay it out
+twice. What the [agents](agents.md) made of it is in
 `agent_steps`, one row for each agent.
 
 ## Seeing what happened

@@ -2,6 +2,7 @@
 
 See what is there: python -m receipts.inbox
 Handle one email: python -m receipts.inbox 6
+Try it again if that failed: python -m receipts.inbox 6 --again
 """
 
 import argparse
@@ -19,30 +20,40 @@ from receipts.agents.triage import EmailForm, triage
 from receipts.agents.worker import Worker
 from receipts.command_line import both_logins, show_task, start
 from receipts.config import Settings
-from receipts.models import AgentStep, Email, Product
+from receipts.models import AgentStep, ChangeLog, Email, Product, Task
 from receipts.plans import Judgement, check_plan, find_orders
 from receipts.refunds import planned_rows
 from receipts.report import describe_inbox
 from receipts.rules import Verdict
-from receipts.tasks import WorkStopped, record_task, run_task
+from receipts.tasks import WorkStopped, only_run, record_task, run_task
 
 MORE = "The email also asks for something else, which nobody has looked at"
 
 
 class AlreadyHandled(Exception):
-    """An email gets one task only, or handling it twice could pay it out twice."""
+    """An email is not handled twice, or it could be paid out twice."""
 
 
-def handle_email(verifier: Engine, worker: Engine, claude: Claude, email_id: int) -> int:
+def handle_email(
+    verifier: Engine, worker: Engine, claude: Claude, email_id: int, again: bool = False
+) -> int:
     """Turn an email into a task: refused, waiting for a person, or carried out and checked.
 
-    If Claude cannot be asked while there is no plan yet, nothing is written down, so the email can
-    be tried again.
+    If Claude cannot be asked while there is no plan yet, nothing is written down. Once there is a
+    task, the email is tried again only if that failed without changing anything, and only if this
+    is asked for.
     """
+    if again:
+        with only_run(verifier):
+            pass  # this closes a task that a crash left open, so that it can count as failed
     with Session(verifier) as session:
         email = session.get_one(Email, email_id)
-        if email.task:
-            raise AlreadyHandled(f"Email {email_id} was already handled")
+        if email.task and not (again and can_try_again(session, email.task)):
+            raise AlreadyHandled(
+                f"Email {email_id} was already handled. "
+                "Only one that failed and changed nothing can be tried again"
+            )
+        summary = f"Handle email {email_id}{' again' if email.task else ''}"
         products = dict(session.execute(select(Product.sku, Product.name)).all())
 
     claude = Claude(claude.client, claude.model)  # a new one, which only knows about this email
@@ -55,7 +66,7 @@ def handle_email(verifier: Engine, worker: Engine, claude: Claude, email_id: int
     except WorkStopped as stopped:
         judgement = Judgement(Verdict.ASK, reasons=(str(stopped),))
 
-    summary, plan = f"Handle email {email_id}", planned_rows(judgement.refunds)
+    plan = planned_rows(judgement.refunds)
     notes = list(judgement.reasons)
     if form and form.wants == "a refund" and form.asks_for_more:
         notes.append(MORE)
@@ -69,7 +80,7 @@ def handle_email(verifier: Engine, worker: Engine, claude: Claude, email_id: int
             status = "refused" if judgement.verdict is Verdict.REFUSE else "waiting"
             task_id = record_task(verifier, summary, plan, status, notes, email_id)
     except IntegrityError as error:
-        if "uq_tasks_email_id" not in str(error.orig):
+        if error.orig.diag.constraint_name != "uq_tasks_email_id":
             raise
         raise AlreadyHandled(f"Email {email_id} was handled by another run just now") from error
 
@@ -79,6 +90,11 @@ def handle_email(verifier: Engine, worker: Engine, claude: Claude, email_id: int
             for agent, step in claude.steps.items()
         )
     return task_id
+
+
+def can_try_again(session: Session, task: Task) -> bool:
+    changes = select(ChangeLog.id).where(ChangeLog.task_id == task.id).limit(1)
+    return task.status == "failed" and session.scalar(changes) is None
 
 
 def judge(verifier: Engine, claude: Claude, email: Email, form: EmailForm) -> Judgement:
@@ -103,7 +119,12 @@ def main(
         prog="python -m receipts.inbox", description="Handle the emails that customers sent."
     )
     parser.add_argument("email", type=int, nargs="?", help="its number (default: list them all)")
+    parser.add_argument(
+        "--again", action="store_true", help="try one again that failed and changed nothing"
+    )
     given = parser.parse_args(arguments)
+    if given.again and given.email is None:
+        parser.error("--again needs the number of an email")
 
     with both_logins(settings) as (verifier, worker):
         with Session(verifier) as session:
@@ -114,18 +135,22 @@ def main(
             if given.email not in inbox:
                 sys.exit(f"There is no email {given.email}. Leave out the number to see them all.")
             handled = inbox[given.email].task
-        if handled:
+        if handled and not given.again:
             print(f"Email {given.email} was handled before. This is how it ended.\n")
             task_id = handled.id
         else:
             try:
                 claude = claude or connect(settings or Settings())
-                task_id = handle_email(verifier, worker, claude, given.email)
+                task_id = handle_email(verifier, worker, claude, given.email, given.again)
             except ClaudeUnavailable as error:
                 sys.exit(f"{error}. Nothing was changed, so the email can be tried again.")
             except AlreadyHandled as error:
                 sys.exit(f"{error}.")
-        return show_task(verifier, task_id)
+        code = show_task(verifier, task_id)
+        with Session(verifier) as session:
+            if can_try_again(session, session.get_one(Task, task_id)):
+                print("\nNothing was changed, so this email can be tried again with --again")
+        return code
 
 
 if __name__ == "__main__":
