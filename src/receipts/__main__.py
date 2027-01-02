@@ -11,7 +11,7 @@ def main() -> None:
     uvicorn.run(
         "receipts.app:create_app",
         factory=True,
-        host=settings.host,
+        host="127.0.0.1",  # there is no login, so no other computer may reach it
         port=settings.port,
         log_level=settings.log_level,
     )

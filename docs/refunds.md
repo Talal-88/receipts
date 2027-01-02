@@ -60,8 +60,8 @@ requests at the same moment are judged one after the other and the second one se
 
 Whatever the code does, the database refuses a refund that would give back more than was paid for
 an order. That also holds when two refunds arrive at the same moment: the second waits for the
-first, then finds no money left. The API's login can add a refund, but cannot choose its number or
-date.
+first, then finds no money left. The login that does the work can add a refund, but cannot choose
+its number or date.
 
 ## Taking a refund back
 

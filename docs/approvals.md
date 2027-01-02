@@ -58,4 +58,32 @@ then. Once you have dealt with it yourself, decline the task to take it off the 
 
 A task is answered once, but a refund that was approved by mistake can be
 [undone](refunds.md#taking-a-refund-back) for 24 hours. If two answers come at the same moment, one
-of them counts and the other is told so. The database does not say who answered, because there are no user accounts.
+of them counts and the other is told so. The database does not say who answered, because there are
+no user accounts.
+
+## Through the API
+
+| Request | What it does |
+|---|---|
+| `POST /api/tasks/{id}/approve` | says yes, and returns the task as done or failed |
+| `POST /api/tasks/{id}/decline` | says no |
+| `POST /api/tasks/{id}/undo` | takes the refunds back, and returns the undo as a task of its own |
+
+If that is not possible, the answer is a 409 with the reason. You can try them out at
+http://127.0.0.1:8000/docs.
+
+## Other websites
+
+The API has no login and only listens on this computer. But a website that is open in your browser
+can send requests to this computer as well, and one of them could be an "approve". That is why
+`src/receipts/api/protection.py` refuses every request that changes something if the browser says
+that another website sent it. A page cannot change what the browser says about it.
+
+- A website could point its own name at this computer. So the API only answers requests that are
+  addressed to `localhost` or `127.0.0.1`.
+- A website could show one of our pages inside its own and trick you into clicking there. The
+  browser does not show it.
+- `/docs` loads its script from a public server. The browser only runs it if it is exactly the
+  version we chose.
+
+None of this stops another program on this computer. It could just as well read `.env`.

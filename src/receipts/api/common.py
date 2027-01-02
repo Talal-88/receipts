@@ -1,4 +1,4 @@
-"""What the endpoints share: a database session, row numbers and entries from the change log."""
+"""What the endpoints share: the database, row numbers and entries from the change log."""
 
 from collections.abc import Iterator
 from datetime import datetime
@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, Path, Request
 from pydantic import BaseModel
-from sqlalchemy import ColumnElement, select
+from sqlalchemy import ColumnElement, Engine, select
 from sqlalchemy.orm import Session, joinedload
 
 from receipts.models import ChangeLog
@@ -16,11 +16,16 @@ RowNumber = Annotated[int, Path(ge=1, le=2**63 - 1)]
 
 
 def get_session(request: Request) -> Iterator[Session]:
-    with Session(request.app.state.engine) as session:
+    with Session(request.app.state.worker) as session:
         yield session
 
 
+def get_logins(request: Request) -> tuple[Engine, Engine]:
+    return request.app.state.verifier, request.app.state.worker
+
+
 DatabaseSession = Annotated[Session, Depends(get_session)]
+BothLogins = Annotated[tuple[Engine, Engine], Depends(get_logins)]  # to run a task
 
 
 class Change(BaseModel):
