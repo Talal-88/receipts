@@ -38,7 +38,8 @@ change something on the side, and expect every one of them to be caught.
 ## Seeing one
 
 `GET /api/tasks/{id}` returns a task with its plan, every change it made, and its receipt. Without a
-receipt, the notes say why: what the check found, or why the work stopped.
+receipt, the notes say why: what the check found, or why the work stopped. If the task came from an
+email, that is there too, with what each [agent](agents.md) did about it.
 
 ## Who issues it
 

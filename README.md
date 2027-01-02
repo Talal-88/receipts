@@ -114,9 +114,11 @@ Receipt, issued 2027-01-02 11:37
   [x] No order got back more than was paid: order 1042: 9.900 OMR of 14.900 OMR
 ```
 
-Handle it again and nothing more is paid out. A refund can also be asked for
-[without an email](docs/refunds.md#from-request-to-receipt), which needs no sign-in. To start over,
-delete everything and load the shop again:
+Handle it again and nothing more is paid out. With the API running,
+[/api/tasks/2](http://127.0.0.1:8000/api/tasks/2) has all of it as JSON. A refund can also be asked
+for [without an email](docs/refunds.md#from-request-to-receipt), which needs no sign-in.
+
+To start over, delete everything and load the shop again:
 
 ```powershell
 uv run python -m receipts.seed --reset
