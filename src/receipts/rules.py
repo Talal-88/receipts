@@ -46,6 +46,7 @@ class OrderFacts:
     paid_baisa: int
     refunded_baisa: int
     customer_refunded_baisa: int  # on all of this customer's orders, within the refund window
+    turned_down: bool  # whether a person declined a refund on this order, or took one back
 
 
 class Verdict(StrEnum):
@@ -82,6 +83,9 @@ def decide(request: RefundRequest, order: OrderFacts | None) -> Decision:
     waits_because = []
     if order.refunded_baisa > 0:
         waits_because.append(f"Order {number} already has a refund")
+    if order.turned_down:
+        # Otherwise asking again, or for a little less, would be enough to get around a person's no.
+        waits_because.append(f"A person declined or took back a refund on order {number} before")
     # Counted per customer: a limit on each refund alone could be passed in small steps.
     total = order.customer_refunded_baisa + amount
     if total > APPROVAL_LIMIT_BAISA:

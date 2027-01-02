@@ -42,14 +42,15 @@ nothing is left to decide. `approve` in `src/receipts/approvals.py` does this:
 
 The amount cannot be changed. A different amount is a new request.
 
-A yes settles what the rules would ask a person about: the 20 OMR limit, or an earlier refund on the
-same order. It does not lift the other rules. If part of the money has gone back in the meantime,
-the plan is too much, so the task fails and nothing is paid. A plan with several refunds is carried
-out as a whole or not at all.
+A yes settles what the rules would ask a person about, such as the 20 OMR limit or an earlier refund
+on the same order. It does not lift the other rules. If part of the money has gone back in the
+meantime, the plan is too much, so the task fails and nothing is paid. A plan with several refunds
+is carried out as a whole or not at all.
 
 ## No
 
-Declining ends the task, and the shop stays as it is.
+Declining ends the task, and the shop stays as it is. If the customer asks for a refund on the same
+order again, that waits for a person too, however small it is.
 
 Some emails wait without a plan, such as a question about a delivery. There is nothing to approve
 then. Once you have dealt with it yourself, decline the task to take it off the list.

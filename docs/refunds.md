@@ -16,6 +16,8 @@ A refund is **refused** when:
 It **waits for approval** when:
 
 - the order already has a refund
+- a person declined a refund on the order before, or took one back. Otherwise asking again, or for a
+  little less, would be enough to get around that.
 - it would bring the customer's refunds within 30 days to more than 20 OMR
 
 Everything else is **allowed**, for the whole order or for a part of it.
@@ -80,7 +82,7 @@ can ask for one. It is possible:
 
 - for 24 hours. After that the money counts as sent, and cancelling the refund would let the same
   money be paid out a second time.
-- once. An undo cannot be undone, but the refund can be asked for again.
+- once. An undo cannot be undone. A new refund can be asked for, and then waits for a person.
 - for a task that did nothing else. If it did, undoing only the refunds would look as if all of it
   was undone.
 

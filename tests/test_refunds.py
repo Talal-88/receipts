@@ -62,15 +62,16 @@ def test_refunds_on_the_customers_other_orders_count_for_30_days(shop, in_task):
     assert facts(shop, 1042).customer_refunded_baisa == 0
 
 
-def test_a_cancelled_refund_does_not_count_against_the_customer(shop, make_refund, in_task):
+def test_a_cancelled_refund_does_not_count_but_is_remembered(shop, make_refund, in_task):
     make_refund(asking(1042))
     with in_task() as session:
         session.add(RefundCancellation(refund_id=3))
 
     order = facts(shop, 1042)
+    another = facts(shop, 1037)  # the same customer's, with a refund that still stands
 
     assert (order.refunded_baisa, order.customer_refunded_baisa) == (0, 2_500)
-    assert make_refund(asking(1042)) == 14_900
+    assert (order.turned_down, another.turned_down) == (True, False)
 
 
 def test_a_refund_is_written_with_its_amount_and_reason(shop, make_refund):

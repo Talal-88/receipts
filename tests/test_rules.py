@@ -16,6 +16,7 @@ ORDER = OrderFacts(
     paid_baisa=14_900,
     refunded_baisa=0,
     customer_refunded_baisa=0,
+    turned_down=False,
 )
 REQUEST = RefundRequest(
     order_id=1042, customer_email="mariam@example.com", reason="Broken", asked_at=NOW
@@ -104,6 +105,15 @@ def test_a_second_refund_on_an_order_waits_for_approval():
     )
 
     assert decision == Decision(Verdict.ASK, 1_000, ("Order 1042 already has a refund",))
+
+
+def test_once_a_person_said_no_the_next_request_waits_as_well():
+    """Otherwise asking again, or for a little less, would be enough to get around it."""
+    decision = decide(asking(amount_baisa=1_000), replace(ORDER, turned_down=True))
+
+    assert decision == Decision(
+        Verdict.ASK, 1_000, ("A person declined or took back a refund on order 1042 before",)
+    )
 
 
 def test_case_does_not_matter_in_an_address_but_look_alike_letters_do():

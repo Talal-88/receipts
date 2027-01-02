@@ -106,10 +106,15 @@ def test_every_refund_of_a_task_is_taken_back(
     assert refunds_that_count() == [1042]
 
 
-def test_after_an_undo_the_right_amount_can_be_refunded(undo, ask, refunds_that_count, client):
+def test_after_an_undo_the_next_refund_waits_for_a_person(
+    verifier_engine, app_engine, undo, ask, refunds_that_count, client
+):
+    """Otherwise the customer would only have to write again to get the money after all."""
     undo(ask(1042))
 
-    ask(1042, 9_900)
+    right_amount = ask(1042, 9_900)
+    assert refunds_that_count() == []
+    approve(verifier_engine, app_engine, right_amount)
 
     assert refunds_that_count() == [1042]
     assert client.get("/api/orders/1042").json()["refunded_baisa"] == 9_900

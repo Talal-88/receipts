@@ -22,6 +22,7 @@ ORDER = Candidate(
         paid_baisa=14_900,
         refunded_baisa=0,
         customer_refunded_baisa=0,
+        turned_down=False,
     ),
     (Item(KETTLE, "Electric kettle", 1, 9_900), Item(MUG, "Ceramic mug", 2, 2_500)),
 )

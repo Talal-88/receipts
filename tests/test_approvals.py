@@ -110,6 +110,21 @@ def test_declining_ends_the_task_and_changes_nothing(
     assert datetime.fromisoformat(shown["decided_at"]) == task.decided_at
 
 
+def test_asking_again_does_not_get_around_a_no(verifier_engine, ask, waiting, load, refunds):
+    """This time it is so little that it would have been paid at once."""
+    decline(verifier_engine, waiting)
+
+    again = load(ask(1039, "lina", 5_000))
+    another_order = load(ask(1033, "lina", 5_000))
+
+    assert (again.status, again.notes) == (
+        "waiting",
+        ["A person declined or took back a refund on order 1039 before"],
+    )
+    assert another_order.status == "done"
+    assert refunds() == [(1033, 5_000, "Broken")]
+
+
 def test_a_yes_does_not_lift_the_other_rules(say_yes, ask, waiting, refunds):
     """Part of the money went back while the rest was waiting, so the plan is too much now."""
     ask(1039, "lina", 5_000)

@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from pydantic import ValidationError
-from sqlalchemy import Engine, func, select
+from sqlalchemy import Engine, func, or_, select
 from sqlalchemy.orm import Session
 
 from receipts.command_line import both_logins, show_task, start
@@ -43,6 +43,9 @@ def order_facts(session: Session, order_id: int) -> OrderFacts | None:
 
     same_customer = select(Order.id).where(Order.customer_id == order.customer_id)
     still_stands = ~Refund.cancellation.has()
+    taken_back = select(Refund.id).where(Refund.order_id == order_id, ~still_stands)
+    with_this_order = Task.plan.contains([{"values": {"order_id": order_id}}])
+    declined = select(Task.id).where(Task.status == "declined", with_this_order)
     return OrderFacts(
         customer_email=order.email,
         status=order.status,
@@ -55,6 +58,7 @@ def order_facts(session: Session, order_id: int) -> OrderFacts | None:
             Refund.order_id.in_(same_customer),
             Refund.created_at >= func.now() - REFUND_WINDOW,
         ),
+        turned_down=session.scalar(select(or_(taken_back.exists(), declined.exists()))),
     )
 
 
