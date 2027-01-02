@@ -8,7 +8,6 @@ import argparse
 import sys
 from collections.abc import Sequence
 from dataclasses import asdict
-from datetime import UTC, datetime
 
 from sqlalchemy import Engine, select
 from sqlalchemy.exc import IntegrityError, OperationalError
@@ -50,7 +49,7 @@ def handle_email(verifier: Engine, worker: Engine, claude: Claude, email_id: int
     form = None
     try:
         form = triage(claude, email.subject, email.body, products)
-        judgement = judge(verifier, claude, email.sender, form)
+        judgement = judge(verifier, claude, email, form)
     except ClaudeUnavailable:
         raise
     except WorkStopped as stopped:
@@ -82,18 +81,17 @@ def handle_email(verifier: Engine, worker: Engine, claude: Claude, email_id: int
     return task_id
 
 
-def judge(verifier: Engine, claude: Claude, sender: str, form: EmailForm) -> Judgement:
+def judge(verifier: Engine, claude: Claude, email: Email, form: EmailForm) -> Judgement:
     """Decide what may happen. Only the plan comes from a model, and it is checked before use."""
     if form.wants != "a refund":
         return Judgement(Verdict.ASK, reasons=("The email does not ask for a refund",))
-    now = datetime.now(UTC)
     with Session(verifier) as session:
-        search = find_orders(session, sender, form, now)
+        search = find_orders(session, email.sender, form, email.received_at)
     if not search.orders:
         verdict = Verdict.ASK if search.unclear else Verdict.REFUSE
         return Judgement(verdict, reasons=(*search.refused, *search.unclear))
     plan = plan_refunds(claude, form, search.orders)
-    return check_plan(plan, search, form, sender, now)
+    return check_plan(plan, search, form, email.sender, email.received_at)
 
 
 def main(

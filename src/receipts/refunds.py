@@ -31,7 +31,7 @@ class RefundNotAllowed(WorkStopped):
         self.decision = decision
 
 
-def order_facts(session: Session, order_id: int, now: datetime) -> OrderFacts | None:
+def order_facts(session: Session, order_id: int) -> OrderFacts | None:
     """Everything the rules need to know, read from the database."""
     order = session.execute(
         select(Order.customer_id, Order.status, Order.placed_at, Customer.email)
@@ -54,24 +54,24 @@ def order_facts(session: Session, order_id: int, now: datetime) -> OrderFacts | 
         customer_refunded_baisa=total(
             Refund.amount_baisa,
             Refund.order_id.in_(same_customer),
-            Refund.created_at >= now - REFUND_WINDOW,
+            Refund.created_at >= func.now() - REFUND_WINDOW,
         ),
     )
 
 
-def issue_refund(session: Session, request: RefundRequest) -> Refund:
+def issue_refund(session: Session, request: RefundRequest, approved: bool = False) -> Refund:
     """Write the refund, or raise RefundNotAllowed.
 
     The rules are checked here even if they were checked before, because things may have changed
-    since. Holding the customer's orders makes refunds to one customer happen one after another.
+    since. An approval only settles what they would ask a person about, not what they refuse.
+    Holding the customer's orders makes refunds to one customer happen one after another.
     """
     customer = select(Order.customer_id).where(Order.id == request.order_id).scalar_subquery()
     session.execute(
         select(Order.id).where(Order.customer_id == customer).order_by(Order.id).with_for_update()
     )
-    now = datetime.now(UTC)
-    decision = decide(request, order_facts(session, request.order_id, now), now)
-    if decision.verdict is not Verdict.ALLOW:
+    decision = decide(request, order_facts(session, request.order_id))
+    if decision.verdict is Verdict.REFUSE or (decision.verdict is Verdict.ASK and not approved):
         raise RefundNotAllowed(decision)
 
     refund = Refund(
@@ -91,11 +91,24 @@ def planned_rows(requests: Sequence[RefundRequest]) -> list[PlannedRow]:
     ]
 
 
+def planned_requests(session: Session, task: Task) -> list[RefundRequest]:
+    """The other way round: what a task's plan asks for, who asked, and when."""
+    requests = []
+    for row in task.plan:
+        if task.email:
+            sender, asked_at = task.email.sender, task.email.received_at
+        else:
+            # Asked for on the command line, where the address was checked at once and not kept.
+            sender = session.get_one(Order, row["values"]["order_id"]).customer.email
+            asked_at = task.created_at
+        requests.append(RefundRequest(customer_email=sender, asked_at=asked_at, **row["values"]))
+    return requests
+
+
 def request_refund(verifier: Engine, worker: Engine, request: RefundRequest) -> int:
     """Turn a request into a task: refused, waiting for a person, or carried out and checked."""
-    now = datetime.now(UTC)
     with Session(verifier) as session:
-        decision = decide(request, order_facts(session, request.order_id, now), now)
+        decision = decide(request, order_facts(session, request.order_id))
 
     summary = f"Refund order {request.order_id}"
     if decision.verdict is Verdict.REFUSE:
@@ -124,6 +137,7 @@ def main(arguments: Sequence[str] | None = None, settings: Settings | None = Non
             order_id=given.order,
             customer_email=given.email,
             reason=given.reason,
+            asked_at=datetime.now(UTC),
             amount_baisa=None if given.amount is None else to_baisa(given.amount),
         )
     except ValidationError as error:

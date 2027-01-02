@@ -71,8 +71,9 @@ The subject and the text of an email go to Anthropic's API. The sender's address
 Plain code (`src/receipts/plans.py`) first finds the orders the email can be about:
 
 - The orders it names. An email about more than one order always waits for approval.
-- If it names none, the sender's order that fits the products and the amount. If several fit, the
-  newest is suggested, and that waits for approval as well.
+- If it names none, the sender's order that fits the products and the amount, and that was placed
+  before the email arrived. If several fit, the newest is suggested, and that waits for approval as
+  well.
 - Orders that the [refund rules](refunds.md) refuse are left out. If nothing remains, the email is
   refused with the reasons, and no plan is made.
 

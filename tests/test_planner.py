@@ -1,7 +1,7 @@
 """From a filled-in form to a plan: which orders are looked at, and what the planner gets to see."""
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fake_claude import filled_in, fills_in
@@ -21,11 +21,10 @@ def some(product: str, quantity: int | None = None) -> dict:
 
 @pytest.fixture
 def find(shop, verifier_engine):
-    def run(sender: str, **form):
+    def run(sender: str, days_ago: int = 0, **form):
+        asked_at = datetime.now(UTC) - timedelta(days=days_ago)
         with Session(verifier_engine) as session:
-            return find_orders(
-                session, f"{sender}@example.com", filled_in(**form), datetime.now(UTC)
-            )
+            return find_orders(session, f"{sender}@example.com", filled_in(**form), asked_at)
 
     return run
 
@@ -63,6 +62,15 @@ def test_when_several_orders_fit_the_newest_is_suggested(find):
     )
 
 
+def test_what_counts_is_the_day_the_email_came_in(find):
+    """It can lie in the inbox for a while. Order 1031 is 45 days old by now, and 1042 is 8."""
+    assert find("mariam", order_numbers=[1031]).orders == ()
+    assert [order.order_id for order in find("mariam", 20, order_numbers=[1031]).orders] == [1031]
+
+    # An email cannot be about what was ordered later.
+    assert [order.order_id for order in find("mariam", 10).orders] == [1040]
+
+
 @pytest.mark.parametrize(
     ("sender", "form", "reasons"),
     [
@@ -81,7 +89,7 @@ def test_when_several_orders_fit_the_newest_is_suggested(find):
                 "Only 9.900 OMR is left to refund on order 1038",
             ],
         ),
-        ("stranger", {}, ["This customer has ordered nothing in the last 30 days"]),
+        ("stranger", {}, ["This customer ordered nothing in the 30 days before the email"]),
     ],
 )
 def test_without_an_order_that_can_be_refunded_the_reasons_are_given(find, sender, form, reasons):

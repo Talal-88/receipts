@@ -4,10 +4,33 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
 from receipts.models import Task
+from receipts.refunds import issue_refund, planned_requests
+from receipts.tasks import carry_out, only_run
 
 
 class CannotAnswer(Exception):
     """This task cannot be approved or declined, for a reason that is fit to show."""
+
+
+def approve(verifier: Engine, worker: Engine, task_id: int) -> None:
+    """Say yes, and carry out exactly the plan that was waiting.
+
+    No agent takes part, because nothing is left to decide. The refund rules are checked once more,
+    as the shop may have changed since.
+    """
+    with only_run(verifier):
+        with Session(verifier) as session, session.begin():
+            task = waiting_task(session, task_id)
+            if not task.plan:
+                raise CannotAnswer(f"Task {task_id} has no plan, so there is nothing to approve")
+            requests = planned_requests(session, task)
+            task.status = "open"
+
+        def work(session: Session) -> None:
+            for request in requests:
+                issue_refund(session, request, approved=True)
+
+        carry_out(verifier, worker, task_id, work)
 
 
 def decline(verifier: Engine, task_id: int) -> None:

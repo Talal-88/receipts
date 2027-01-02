@@ -16,6 +16,9 @@ planned. Then it gets a receipt, which lists the checks it passed.
    the status "done" are written together. If not, the task is "failed", with the reasons in its
    notes.
 
+A task that was [waiting for a person](approvals.md) goes the same way once it is approved. Instead
+of step 2 it is opened, with the plan that it has had from the start.
+
 After a crash the task is still open, and nobody knows how far it got. It is checked before another
 task can start.
 

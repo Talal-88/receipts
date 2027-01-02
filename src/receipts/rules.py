@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field
 
 from receipts.money import omr
 
@@ -24,13 +24,14 @@ def one_line(text: str) -> str:
 
 
 class RefundRequest(BaseModel):
-    """What a customer asks for. Nothing in it is trusted."""
+    """What a customer asks for, and when. The time is our own, the rest is not trusted."""
 
     model_config = ConfigDict(frozen=True)
 
     order_id: Number
     customer_email: Annotated[str, Field(max_length=320)]
     reason: Annotated[str, Field(max_length=500), AfterValidator(one_line), Field(min_length=1)]
+    asked_at: AwareDatetime
     # Left out, it means everything that has not been refunded yet.
     amount_baisa: Number | None = None
 
@@ -60,14 +61,15 @@ class Decision:
     reasons: tuple[str, ...] = ()
 
 
-def decide(request: RefundRequest, order: OrderFacts | None, now: datetime) -> Decision:
+def decide(request: RefundRequest, order: OrderFacts | None) -> Decision:
     number = request.order_id
     if order is None or not same_address(request.customer_email, order.customer_email):
         # The same answer either way, so nobody can find out which orders other people have.
         return refuse(f"This customer has no order {number}")
     if order.status != "delivered":
         return refuse(f"Order {number} is {order.status}, not delivered")
-    if now - order.placed_at > REFUND_WINDOW:
+    # The day the customer asked is what counts, however long the answer takes.
+    if request.asked_at - order.placed_at > REFUND_WINDOW:
         return refuse(f"Order {number} was placed more than {REFUND_WINDOW.days} days ago")
 
     left = order.paid_baisa - order.refunded_baisa

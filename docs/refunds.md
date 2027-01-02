@@ -10,7 +10,7 @@ A refund is **refused** when:
 - the customer has no such order. The answer is the same if the order is someone else's, so it
   tells a stranger nothing.
 - the order is not delivered
-- the order was placed more than 30 days ago
+- the order was placed more than 30 days before the customer asked
 - it asks for more than is left of what was paid
 
 It **waits for approval** when:
@@ -22,6 +22,10 @@ Everything else is **allowed**, for the whole order or for a part of it.
 
 A refund that comes from an email has to pass [some more checks](agents.md#checking-the-plan).
 
+For the 30 days, the day the customer asked is what counts, so nobody loses a refund because the
+shop was slow. For an email, that is when it arrived by the shop's own clock. A date that the sender
+wrote could be made up.
+
 The 20 OMR limit covers all of a customer's orders together. If it covered each refund alone,
 "refund my last five orders" would pass as five small refunds.
 
@@ -30,7 +34,8 @@ The 20 OMR limit covers all of a customer's orders together. If it covered each 
 Every request becomes a task, whatever the answer:
 
 - **Refused:** the task is kept with the reason.
-- **Waiting:** the task is kept with the reason and its plan. Approving it is not built yet.
+- **Waiting:** the task is kept with the reason and its plan, until a person
+  [answers](approvals.md).
 - **Allowed:** the plan is one new refund with this order, amount and reason. The refund is made,
   then [checked](receipts.md).
 
@@ -47,9 +52,9 @@ could not start.
 ## Making a refund
 
 `issue_refund` checks the rules again in the same transaction that writes the refund, because
-something may have changed since they were first checked. Meanwhile it holds all of the customer's
-orders, so two requests at the same moment are judged one after the other and the second one sees
-the first.
+something may have changed since they were first checked. A person's approval only answers what the
+rules would ask, not what they refuse. Meanwhile it holds all of the customer's orders, so two
+requests at the same moment are judged one after the other and the second one sees the first.
 
 ## The database's own limit
 

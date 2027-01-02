@@ -6,7 +6,7 @@ from pydantic import ValidationError
 
 from receipts.rules import Decision, OrderFacts, RefundRequest, Verdict, decide
 
-NOW = datetime(2027, 1, 20, 9, tzinfo=UTC)
+NOW = datetime(2026, 1, 20, 9, tzinfo=UTC)  # long ago, so a look at today's date would show
 
 # Order 1042 as it is in the sample shop, and an ordinary request for it.
 ORDER = OrderFacts(
@@ -17,7 +17,9 @@ ORDER = OrderFacts(
     refunded_baisa=0,
     customer_refunded_baisa=0,
 )
-REQUEST = RefundRequest(order_id=1042, customer_email="mariam@example.com", reason="Broken")
+REQUEST = RefundRequest(
+    order_id=1042, customer_email="mariam@example.com", reason="Broken", asked_at=NOW
+)
 
 
 def asking(**changes) -> RefundRequest:
@@ -25,11 +27,11 @@ def asking(**changes) -> RefundRequest:
 
 
 def test_an_ordinary_refund_is_allowed_for_all_that_was_paid():
-    assert decide(REQUEST, ORDER, NOW) == Decision(Verdict.ALLOW, 14_900)
+    assert decide(REQUEST, ORDER) == Decision(Verdict.ALLOW, 14_900)
 
 
 def test_part_of_an_order_can_be_refunded():
-    assert decide(asking(amount_baisa=2_500), ORDER, NOW) == Decision(Verdict.ALLOW, 2_500)
+    assert decide(asking(amount_baisa=2_500), ORDER) == Decision(Verdict.ALLOW, 2_500)
 
 
 @pytest.mark.parametrize(
@@ -55,21 +57,22 @@ def test_part_of_an_order_can_be_refunded():
     ],
 )
 def test_refused_refunds_say_why(order, request_, reason):
-    assert decide(request_, order, NOW) == Decision(Verdict.REFUSE, reasons=(reason,))
+    assert decide(request_, order) == Decision(Verdict.REFUSE, reasons=(reason,))
 
 
 def test_a_missing_order_and_someone_elses_order_get_the_same_answer():
-    missing = decide(REQUEST, None, NOW)
-    someone_elses = decide(asking(customer_email="lina@example.com"), ORDER, NOW)
+    missing = decide(REQUEST, None)
+    someone_elses = decide(asking(customer_email="lina@example.com"), ORDER)
 
     assert missing == someone_elses
     assert missing.reasons == ("This customer has no order 1042",)
 
 
-def test_the_last_day_still_counts():
+def test_the_last_day_still_counts_and_it_is_the_day_the_customer_asked():
+    """Nobody loses a refund because the shop took its time to answer."""
     thirty_days_old = replace(ORDER, placed_at=NOW - timedelta(days=30))
 
-    assert decide(REQUEST, thirty_days_old, NOW).verdict is Verdict.ALLOW
+    assert decide(REQUEST, thirty_days_old).verdict is Verdict.ALLOW
 
 
 @pytest.mark.parametrize(
@@ -78,14 +81,14 @@ def test_the_last_day_still_counts():
 def test_more_than_20_rials_waits_for_approval(amount_baisa, verdict):
     order = replace(ORDER, paid_baisa=50_000)
 
-    decision = decide(asking(amount_baisa=amount_baisa), order, NOW)
+    decision = decide(asking(amount_baisa=amount_baisa), order)
 
     assert (decision.verdict, decision.amount_baisa) == (verdict, amount_baisa)
 
 
 def test_small_refunds_on_different_orders_add_up():
     """Otherwise "refund my last five orders" would pass as five small refunds."""
-    decision = decide(REQUEST, replace(ORDER, customer_refunded_baisa=5_101), NOW)
+    decision = decide(REQUEST, replace(ORDER, customer_refunded_baisa=5_101))
 
     assert decision.verdict is Verdict.ASK
     assert decision.reasons == (
@@ -98,7 +101,6 @@ def test_a_second_refund_on_an_order_waits_for_approval():
     decision = decide(
         asking(amount_baisa=1_000),
         replace(ORDER, refunded_baisa=2_500, customer_refunded_baisa=2_500),
-        NOW,
     )
 
     assert decision == Decision(Verdict.ASK, 1_000, ("Order 1042 already has a refund",))
@@ -109,8 +111,8 @@ def test_case_does_not_matter_in_an_address_but_look_alike_letters_do():
     kelvin_sign = "\N{KELVIN SIGN}areem@example.com"
     assert kelvin_sign.lower() == "kareem@example.com"  # why comparing in lower case is not enough
 
-    assert decide(asking(customer_email=" Kareem@Example.com"), kareem, NOW).verdict == "allow"
-    assert decide(asking(customer_email=kelvin_sign), kareem, NOW).verdict == "refuse"
+    assert decide(asking(customer_email=" Kareem@Example.com"), kareem).verdict == "allow"
+    assert decide(asking(customer_email=kelvin_sign), kareem).verdict == "refuse"
 
 
 @pytest.mark.parametrize(

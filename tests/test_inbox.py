@@ -1,6 +1,7 @@
 """An email from start to receipt. A script plays Claude, also when it is fooled, wrong or away."""
 
 import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fake_claude import EMPTY_FORM, fails, filled_in, pays, plans, reads, says, uses
@@ -33,9 +34,10 @@ def handle(shop, verifier_engine, app_engine, claude, fake):
 def write(shop):
     """Put another email into the inbox."""
 
-    def send(sender: str, body: str, subject: str = "Refund") -> int:
+    def send(sender: str, body: str, subject: str = "Refund", days_ago: int = 0) -> int:
         with Session(shop) as session, session.begin():
             email = Email(sender=f"{sender}@example.com", subject=subject, body=body)
+            email.received_at = datetime.now(UTC) - timedelta(days=days_ago)
             session.add(email)
             session.flush()
             return email.id
@@ -66,6 +68,16 @@ def test_a_clear_email_ends_with_one_refund_and_a_receipt(
     assert (task.status, task.notes) == ("done", notes)
     assert task.receipt is not None
     assert refunds() == [(order, amount_baisa, "Arrived broken")]
+
+
+def test_an_email_that_had_to_wait_is_still_in_time(handle, write, refunds):
+    """Order 1032 is 38 days old by now, but it was 18 days old when he wrote."""
+    email_id = write("omar", "The backpack of order 1032 is torn.", days_ago=20)
+
+    script = [reads(order_numbers=[1032]), plans((1032, 15_000)), *pays(1032, 15_000)]
+    task = handle(email_id, *script)
+
+    assert (task.status, refunds()) == ("done", [(1032, 15_000, "Arrived broken")])
 
 
 @pytest.mark.parametrize(

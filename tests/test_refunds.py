@@ -15,7 +15,13 @@ from receipts.tasks import run_task, use_task
 
 
 def asking(order_id: int, email: str = "mariam@example.com", **more) -> RefundRequest:
-    return RefundRequest(order_id=order_id, customer_email=email, reason="Arrived broken", **more)
+    return RefundRequest(
+        order_id=order_id,
+        customer_email=email,
+        reason="Arrived broken",
+        asked_at=datetime.now(UTC),
+        **more,
+    )
 
 
 @pytest.fixture
@@ -30,7 +36,7 @@ def make_refund(shop, app_engine, task_id):
 
 def facts(engine, order_id: int):
     with Session(engine) as session:
-        return order_facts(session, order_id, datetime.now(UTC))
+        return order_facts(session, order_id)
 
 
 def refunds_made(engine) -> int:

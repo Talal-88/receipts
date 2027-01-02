@@ -8,7 +8,6 @@ import json
 import time
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
-from datetime import UTC, datetime
 
 import anthropic
 from anthropic.types import MessageParam, ToolParam
@@ -125,7 +124,7 @@ class Worker:
         return False, "There is no tool with this name"
 
     def look_up(self, session: Session, wanted: OrderNumber) -> str:
-        facts = order_facts(session, wanted.order_id, datetime.now(UTC))
+        facts = order_facts(session, wanted.order_id)
         if facts is None or not same_address(self.refunds[0].customer_email, facts.customer_email):
             raise WorkStopped(f"This customer has no order {wanted.order_id}")
         return json.dumps(
@@ -139,7 +138,7 @@ class Worker:
         )
 
     def refund(self, session: Session, wanted: PlannedRefund) -> str:
-        # The customer and the reason come from our own code. The agent does not choose them.
+        # Who asked, when and why comes from our own code. The agent does not choose that.
         first = self.refunds[0]
         refund = issue_refund(
             session,
@@ -147,6 +146,7 @@ class Worker:
                 order_id=wanted.order_id,
                 customer_email=first.customer_email,
                 reason=first.reason,
+                asked_at=first.asked_at,
                 amount_baisa=wanted.amount_baisa,
             ),
         )
